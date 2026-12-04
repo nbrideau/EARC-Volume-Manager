@@ -6,8 +6,8 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.format.DateFormat;
 
-import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +56,46 @@ final class Diagnostics {
     }
 
     /**
+     * The same facts as {@link #report}, packed into six lines for the issue link, where
+     * every character makes the QR code bigger. Still meant to be read by a person.
+     */
+    static String summary(Context c) {
+        AudioManager am = c.getSystemService(AudioManager.class);
+        VolumeStore store = new VolumeStore(c);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        AudioDeviceInfo arc = ArcRoute.current(am);
+        StepModel model = arc != null ? store.loadModel(ArcRoute.key(arc)) : null;
+        String test = store.lastTestResult();
+        String paused = store.pausedReason();
+        long bootS = store.bootStartS();
+        String guess = behaviourGuess(am, store, arc, model);
+        int cut = guess.indexOf(" (");
+        if (cut > 0) guess = guess.substring(0, cut); // the step is on its own line
+
+        StringBuilder s = new StringBuilder();
+        s.append("App ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE)
+                .append("), Android ").append(Build.VERSION.RELEASE).append(" (API ")
+                .append(Build.VERSION.SDK_INT).append(")\n");
+        s.append("TV ").append(Build.BRAND).append(" / ").append(Build.MANUFACTURER).append(' ')
+                .append(Build.MODEL).append('\n');
+        s.append("Route ").append(arc != null ? ArcRoute.describe(arc)
+                : "none (last " + store.lastRoute() + ")").append('\n');
+        s.append("Volume ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC)).append('/').append(max)
+                .append(", saved ").append(store.getSaved(max)).append(am.isVolumeFixed() ? ", FIXED" : "")
+                .append("; restore ").append(!store.restoreEnabled() ? "off" : paused == null ? "on"
+                        : "PAUSED: " + paused)
+                .append("; test ").append(test == null ? "not run"
+                        : test + " " + DateFormat.format("MM-dd HH:mm", store.lastTestAt()))
+                .append('\n');
+        s.append("Model ").append(model != null ? model : "n/a").append("; ").append(guess).append('\n');
+        s.append("Boot ").append(bootS < 0 ? "unknown" : "+" + bootS + " s" + (store.bootLate() ? " LATE" : ""))
+                .append("; display ").append(osdMode(c))
+                .append("; battery ").append(ignoringBatteryOptimizations(c) ? "exempt" : "optimised")
+                .append('\n');
+        return s.toString();
+    }
+
+    /**
      * Absolute volume (H3 in DESIGN.md) is what the app needs. Android hides the real volume
      * behaviour from apps, so this is inferred from what restores and tests have measured.
      */
@@ -94,14 +134,13 @@ final class Diagnostics {
 
     /** Prefilled "new issue" link. Reads the event log: call off the main thread. */
     static String issueLink(Context c) {
-        String title = "Device report: " + Build.MANUFACTURER + " " + Build.MODEL
-                + ", Android " + Build.VERSION.RELEASE;
+        String title = "Device report: " + Build.BRAND + " " + Build.MODEL;
         List<String> events = EventLog.tail(300);
-        return IssueLink.build(title, report(c), events, IssueLink.MAX_URL);
+        return IssueLink.build(title, summary(c), events, IssueLink.MAX_URL);
     }
 
     private static String time(long ms) {
-        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(ms));
+        return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(new Date(ms));
     }
 
     private static void line(StringBuilder s, String key, String value) {

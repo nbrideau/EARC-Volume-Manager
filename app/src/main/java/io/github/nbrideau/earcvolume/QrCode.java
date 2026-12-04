@@ -23,7 +23,7 @@ import java.util.Map;
 final class QrCode {
     private QrCode() {}
 
-    /** Black on white with a quiet zone, {@code size} pixels square, or null if it won't fit. */
+    /** Black on white with a quiet zone, at most {@code size} pixels square, or null if it won't fit. */
     static Bitmap bitmap(String text, int size) {
         Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
         hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.L); // densest, fine on a screen
@@ -31,20 +31,21 @@ final class QrCode {
         hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
         BitMatrix m;
         try {
-            // Size 0 gives one pixel per module. Scaling it ourselves fills the whole size;
-            // ZXing only scales by whole numbers and pads the rest with white, which on a
-            // long link can leave the code at three quarters of the space.
+            // Size 0 gives one pixel per module; we scale it ourselves. ZXing would pad the
+            // leftover to the requested size, which can be wider than the quiet zone needs.
             m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints);
         } catch (WriterException | IllegalArgumentException e) {
             EventLog.w("QR encode failed for " + text.length() + " chars", e);
             return null;
         }
+        // Whole pixels per module, so the result can be a little under size. Uneven modules
+        // (some 4 px, some 5) stopped zxing finding a 117-module code on a TV screenshot.
         int n = m.getWidth(); // square
-        int w = Math.max(n, size); // nearest-neighbour; modules may differ by a pixel, scanners don't mind
+        int scale = Math.max(1, size / n), w = n * scale;
         int[] px = new int[w * w];
         for (int y = 0; y < w; y++) {
             for (int x = 0; x < w; x++) {
-                px[y * w + x] = m.get(x * n / w, y * n / w) ? Color.BLACK : Color.WHITE;
+                px[y * w + x] = m.get(x / scale, y / scale) ? Color.BLACK : Color.WHITE;
             }
         }
         return Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888);

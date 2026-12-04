@@ -27,7 +27,7 @@ public class DiagnosticsActivity extends AppCompatActivity {
         TextView text = findViewById(R.id.diag_text);
         ImageView qr = findViewById(R.id.diag_qr);
         text.setText(R.string.loading);
-        int size = (int) (280 * getResources().getDisplayMetrics().density);
+        int size = (int) (310 * getResources().getDisplayMetrics().density);
 
         new Thread(() -> {
             String report = Diagnostics.report(this);
@@ -44,7 +44,7 @@ public class DiagnosticsActivity extends AppCompatActivity {
                 ScrollView scroll = findViewById(R.id.diag_scroll);
                 scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
             });
-            EventLog.i("diagnostics shown; issue link " + link.length() + " chars");
+            EventLog.d("diagnostics shown; issue link " + link.length() + " chars");
         }, "diagnostics").start();
     }
 }

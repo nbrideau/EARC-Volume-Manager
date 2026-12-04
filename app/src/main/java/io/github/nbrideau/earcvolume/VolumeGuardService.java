@@ -122,6 +122,11 @@ public class VolumeGuardService extends Service {
     private boolean restoringShown;
     /** False until the first start command of this process. */
     private boolean started;
+    /**
+     * The current restore came from a repeat service start (app opened, accessibility bound):
+     * if it presses nothing, its state changes are debug, since a no-op there is routine.
+     */
+    private boolean quietRestore;
 
     /** Step calibration for the amplifier link {@link #modelKey}. */
     private StepModel model = new StepModel();
@@ -167,16 +172,21 @@ public class VolumeGuardService extends Service {
         startForegroundCompat();
         AudioDeviceInfo arc = ArcRoute.current(audio);
         if (arc != null) useModelFor(arc);
-        EventLog.i("service start; saved=" + saved() + " current=" + current()
-                + " interactive=" + power.isInteractive() + " route=" + ArcRoute.describe(arc)
+        // The route is logged when it changes (useModelFor), not on every start. Later starts
+        // in the same process (app opened, accessibility bound) are debug: any restore they
+        // trigger logs its own state change.
+        String msg = "service start; saved=" + saved() + " current=" + current()
+                + " screen " + (power.isInteractive() ? "on" : "off") + (arc == null ? " no ARC" : "")
                 + (!store.restoreEnabled() ? " restore OFF (display only)"
-                : store.pausedReason() != null ? " restore PAUSED: " + store.pausedReason() : ""));
+                : store.pausedReason() != null ? " restore PAUSED: " + store.pausedReason() : "");
+        if (started) EventLog.d(msg); else EventLog.i(msg);
         // Say "Restoring" only for the start that follows a boot (BootReceiver, accessibility
         // bind, or a manual launch while the Hisense boot block held us off). Opening the app
         // later still runs a silent restore.
         boolean boot = !started && SystemClock.elapsedRealtime() < BOOT_ANNOUNCE_WINDOW_MS;
+        boolean repeat = started;
         started = true;
-        if (power.isInteractive()) startRestore("service start", boot);
+        if (power.isInteractive()) startRestore("service start", boot, repeat);
         return START_STICKY;
     }
 
@@ -285,6 +295,10 @@ public class VolumeGuardService extends Service {
     // --- restore loop -------------------------------------------------------------------
 
     private void startRestore(String why, boolean announce) {
+        startRestore(why, announce, false);
+    }
+
+    private void startRestore(String why, boolean announce, boolean quiet) {
         // While paused or switched off, the loop still runs (to wait out the wake-up readings
         // before tracking, so a fake 100 isn't learned) but never presses, so don't claim to
         // be restoring.
@@ -306,7 +320,8 @@ public class VolumeGuardService extends Service {
         restorePresses = 0;
         batches = 0;
         resets = 0;
-        setState(State.RESTORING, why);
+        quietRestore = quiet;
+        setState(State.RESTORING, why, quiet);
         handler.removeCallbacks(restoreLoop);
         handler.post(restoreLoop);
     }
@@ -405,7 +420,7 @@ public class VolumeGuardService extends Service {
             stableSince = now;
         } else if (now - stableSince >= RESTORE_STABLE_MS) {
             if (current <= target) store.clearStrikes(); // not when we only observed above it
-            setState(State.TRACKING, "restore settled at " + current);
+            setState(State.TRACKING, "restore settled at " + current, quietRestore && restorePresses == 0);
             endRestoringDisplay();
         }
     }
@@ -622,7 +637,15 @@ public class VolumeGuardService extends Service {
     }
 
     private void setState(State next, String why) {
-        if (next != state) EventLog.i(state + " -> " + next + " (" + why + ")");
+        setState(next, why, false);
+    }
+
+    /** {@code quiet}: log the change as debug (kept in the file, left out of reports). */
+    private void setState(State next, String why, boolean quiet) {
+        if (next != state) {
+            String msg = state + " -> " + next + " (" + why + ")";
+            if (quiet) EventLog.d(msg); else EventLog.i(msg);
+        }
         state = next;
         if (next != State.RESTORING) handler.removeCallbacks(restoreLoop);
     }

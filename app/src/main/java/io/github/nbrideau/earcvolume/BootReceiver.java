@@ -9,7 +9,8 @@ import android.util.Log;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        EventLog.i("BootReceiver: " + intent.getAction());
+        String action = String.valueOf(intent.getAction());
+        EventLog.i("BootReceiver: " + action.substring(action.lastIndexOf('.') + 1)); // e.g. BOOT_COMPLETED
         VolumeGuardService.start(context);
     }
 }

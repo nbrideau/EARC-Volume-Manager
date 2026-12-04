@@ -67,8 +67,10 @@ Watch the `batch:` lines in the event log. The first restore after install probe
 - [x] Diagnostics screen (`DiagnosticsActivity`): device, Android version, route, volume,
       behaviour guess, step model, last test, restore state, boot start, display,
       battery, the last 200 events, and a **QR code that opens a prefilled GitHub issue**
-      (`IssueLink`, max 1800 chars: the report plus as many recent non-debug events as
-      fit). It decodes to a complete link (checked with zxing on a TV screenshot).
+      (`IssueLink`, max 1200 chars, about a version 24 code: a six-line summary plus as many
+      recent non-debug events as fit, condensed to `HH:MM:SS message` with the date once per
+      day and back-to-back repeats folded). The first version allowed 1800 chars (version 31)
+      and was slow to scan. It decodes to a complete link (checked with zxing on a TV screenshot).
 - [x] Event log in release builds: on the diagnostics screen, and through
       `adb shell dumpsys activity service io.github.nbrideau.earcvolume/.VolumeGuardService [events]`.
       `scripts/pull-events.sh` falls back to that when `run-as` isn't available.

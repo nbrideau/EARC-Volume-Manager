@@ -45,10 +45,11 @@ final class ArcRoute {
         return (isEarc(d) ? "earc" : "arc") + "|" + d.getProductName() + "|" + d.getAddress();
     }
 
-    /** For the event log and the status screen, e.g. {@code ARC "Soundbar" addr=}. */
+    /** For the event log and the status screen, e.g. {@code ARC "Soundbar" id=10}. */
     static String describe(AudioDeviceInfo d) {
         if (d == null) return "none";
-        return (isEarc(d) ? "eARC" : "ARC") + " \"" + d.getProductName() + "\" addr=" + d.getAddress()
-                + " id=" + d.getId();
+        String addr = d.getAddress();
+        return (isEarc(d) ? "eARC" : "ARC") + " \"" + d.getProductName() + "\""
+                + (addr == null || addr.isEmpty() ? "" : " addr=" + addr) + " id=" + d.getId();
     }
 }
