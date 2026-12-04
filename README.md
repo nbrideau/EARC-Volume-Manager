@@ -7,8 +7,13 @@ at 100 after standby or a power cut, and the TV doesn't even show the level on s
 small background app remembers the volume you chose and brings it back down when the TV
 wakes. It also shows the volume on screen.
 
-> **Status: early.** Tested on one TV (Hisense, Android 14) with one DAC (SMSL PS100) over
-> ARC. If you try it, please [report how it goes](CONTRIBUTING.md#file-a-device-report),
+> [!WARNING]
+> **Beta software, for technical users while it's in testing.** It has been tested on one
+> TV (Hisense, Android 14) with one DAC (SMSL PS100) over ARC. Installing it means
+> sideloading an APK, and some TVs need a one-time `adb` command before it starts on time
+> at boot. It presses your TV's volume keys for you: it only ever presses volume-down and
+> stops on anything unexpected, but keep your amplifier's own volume at a sensible level
+> while you try it. If you do, please [report how it goes](CONTRIBUTING.md#file-a-device-report),
 > working or not.
 
 ## First: is it your hardware?
@@ -48,7 +53,10 @@ Download the APK from [Releases](https://github.com/nbrideau/EARC-Volume-Manager
 
 ## Setup
 
-Open **eARC Volume** and work down the checklist:
+Open **eARC Volume** and work down the checklist. Each row has a status icon (green: fine,
+amber: worth a look, red: needs fixing), and the line under the title says how things stand.
+
+![Setup screen: automatic restore on, HDMI ARC output, test restore passed](docs/images/setup.png)
 
 1. **Audio output** should say HDMI ARC or eARC.
 2. Press **Test restore**. It presses volume-down once and checks the TV reported it.
@@ -56,8 +64,9 @@ Open **eARC Volume** and work down the checklist:
 3. **Volume display:** turn on *eARC Volume display* in Accessibility for a proper
    on-screen volume bar. It doesn't read your screen.
 4. **Battery optimisation:** allow the exemption if asked.
-5. **Start at boot:** after the next reboot, come back and check it isn't LATE. On Hisense
-   TVs it will be, until you apply the [one-time fix](docs/vendors/hisense.md).
+5. **Start at boot:** after the next reboot, come back and check it's green. If the TV held
+   the app back it turns red with a **How to fix** button. On Hisense TVs it will, until you
+   apply the [one-time fix](docs/vendors/hisense.md).
 
 Then set the volume you like with the remote, as usual. That's the level it restores.
 
@@ -78,8 +87,10 @@ app then shows the volume but never presses keys.
 ## Report your TV
 
 In the app, open **Diagnostics and report your TV** and scan the QR code with your phone.
-It opens a GitHub issue with the diagnostics filled in. You review it before submitting.
-Results go in the [compatibility list](docs/COMPATIBILITY.md).
+It opens a GitHub issue with a short summary of your setup and the recent events filled in.
+You review it before submitting. Results go in the [compatibility list](docs/COMPATIBILITY.md).
+
+![Diagnostics screen: event log on the left, report QR code on the right (blurred here)](docs/images/diagnostics.png)
 
 ## More
 

@@ -128,6 +128,29 @@ passes through to reach it:
   ~3 s behind when pressing quickly or holding a key. Showing the target instead needs
   the key presses, which this TV doesn't give apps; see *Shelved* below.
 
+### App look
+
+Aim: inoffensive and unobtrusive. It fixes an annoyance; it shouldn't become one.
+
+- **Icon, banner, status-bar icon:** original stroke artwork in greys: "ARC" over a
+  six-bar level meter (four lit). No font and no HDMI connector shape: HDMI Licensing
+  Administrator registers the port outline as a trademark (its "Port Design Logo") and
+  only licensed products may show it. The status-bar icon is the meter alone.
+- **Theme:** always dark (`Theme.Material3.Dark`), slate greys matching the icon. Setup
+  checks are cards with a muted Material status icon (green / amber / red / grey info);
+  the header summarises the worst one in a sentence.
+- **Focus on a TV:** buttons are flat grey and fill light grey with dark text when
+  focused, plus a 5% grow. No colour needed to see where you are from across the room.
+- **Dialogs:** Material dialogs in the same slate. A confirmation starts on Cancel ("Turn
+  off automatic restore?"), a single-button dialog on OK, so a stray OK press is safe and
+  something is always visibly focused. Material dialogs top out around 380dp on a 540dp
+  TV screen, so the "How to fix" QR is 200dp.
+- **QR codes:** whole pixels per module and black on white. Uneven 4/5 px modules made
+  zxing miss a 117-module code on a TV screenshot. The report link is capped at 1200
+  chars (version 25, 5 px modules in a 310dp frame on 1080p).
+- **The volume display is the exception:** it follows the device theme (above) so it looks
+  like part of the TV, not like this app.
+
 ### Safety rules
 
 - The service never calls anything that raises the volume.
@@ -223,8 +246,8 @@ Battery optimisation exemption is likely needed so standby doesn't kill the serv
   safety pause: wake-up readings (the fake 100) aren't learned, no keys are pressed, no
   "Restoring" display, and one `restore off: leaving N (saved M)` line is logged. Tracking
   and the volume display carry on. The pause stays separate: it's the app's decision
-  (✗), the toggle is the user's (neutral). With restore off, Test restore is marked
-  optional and a late boot start is a warning, not a ✗. Diagnostics: "Auto restore: off
+  (red), the toggle is the user's (neutral). With restore off, Test restore is marked
+  optional and a late boot start is a warning (amber), not red. Diagnostics: "Auto restore: off
   (display only)". A restore that only observed no longer clears the strike count.
 
 ## Shelved: instant feedback from volume keys

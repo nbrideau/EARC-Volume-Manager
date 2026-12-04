@@ -52,8 +52,8 @@ Watch the `batch:` lines in the event log. The first restore after install probe
 
 ## Phase 2: Usable without adb knowledge
 
-- [x] Setup screen with live checks (`MainActivity`): one row per check, each with a ✓/!/✗
-      mark, what's wrong, and a button to fix it. Checks: automatic restore (resume if
+- [x] Setup screen with live checks (`MainActivity`): one card per check, each with a
+      status icon (green / amber / red / grey info), what's wrong, and a button to fix it. Checks: automatic restore (resume if
       paused), audio output (ARC / eARC untested / not ARC), test restore, saved level and
       amp step, volume display (accessibility, overlay or toast), battery exemption (asks
       directly, then the settings list, then shows the adb command), start at boot
@@ -101,6 +101,11 @@ Restructured, nothing deleted. The research docs are useful to contributors with
       (`?template=device-report.yml&diagnostics=…`).
 - [ ] Check the QR prefill on github.com once the repo is public (issue forms only appear
       on the default branch).
+- [x] Look: "inoffensive and unobtrusive" (see "App look" in [DESIGN.md](research/DESIGN.md)).
+      Original grey "ARC + level meter" launcher icon, TV banner and status-bar icon; an
+      always-dark slate theme with card rows, muted Material status icons and a light-grey
+      focus fill that reads across the room; themed dialogs that start on the safe button.
+      README has a beta warning and two screenshots (`docs/images/`).
 
 ## Phase 4: Launch
 
