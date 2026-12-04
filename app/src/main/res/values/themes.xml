@@ -1,0 +1,4 @@
+<resources>
+    <style name="Base.Theme.EarcVolume" parent="Theme.Material3.DayNight.NoActionBar" />
+    <style name="Theme.EarcVolume" parent="Base.Theme.EarcVolume" />
+</resources>

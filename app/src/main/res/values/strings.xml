@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">eARC Volume</string>
+    <string name="channel_guard">Volume guard</string>
+    <string name="guard_running">Keeping ARC volume at your saved level</string>
+</resources>

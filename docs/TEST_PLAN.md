@@ -1,0 +1,197 @@
+# Test plan for unknowns
+
+The design in [DESIGN.md](DESIGN.md) depends on facts about this specific TV that we
+don't know yet. Each unknown below has an experiment, the expected observations, and
+what each outcome means for the design.
+
+> **Hearing safety for every test:** before each experiment, turn the **amplifier's own
+> volume knob down** (or select a different input on the amp / disconnect speakers) so
+> that a jump to 100 % is harmless. Use the amp's display, not your ears, to observe
+> levels wherever possible. Tests never script volume *increases*.
+
+Legend: 👤 = needs you (physical observation or remote control), 🤖 = I can run over ADB.
+
+---
+
+## Phase 0 — Connectivity and baseline capture
+
+**Prerequisite (👤):** on the TV go to *Settings → System → Developer options →
+Wireless debugging* and turn it on. Note the `IP:port` shown. If the computer is no
+longer paired, use *Pair device with pairing code* and run
+`adb pair <ip>:<pair-port> <code>`. Then:
+
+```sh
+adb connect <tv-ip>:<port>
+scripts/probe.sh <tv-ip>:<port> baseline
+```
+
+`scripts/probe.sh` is read-only. It saves `getprop`, features, `dumpsys audio`,
+`dumpsys hdmi_control`, `settings list {system,global,secure}` filtered for
+volume/hdmi/cec/arc, and audio device ports into `probe-out/<label>-<timestamp>/`.
+
+**👤 Also tell me:** TV brand/model, amplifier brand/model, and whether the amp is
+connected to the TV's eARC port directly. Also whether "Sound output" in TV settings shows
+eARC/ARC/"Audio system", and the CEC/"HDMI control" settings as you see them.
+
+---
+
+## Unknowns
+
+### U1 — What exactly is "100 %"? 👤
+Is it the TV's on-screen slider, the amp's display, or just perceived loudness?
+
+- **Test:** With eARC active, press TV remote Vol−. Watch both the TV screen and the
+  amp's display. Then power-cycle the TV (standby → on) and record what each shows.
+- **Feedback needed:** what changes on the amp display when you press the TV remote
+  volume keys? Does the amp's number change after TV wake?
+- **Decides:** H1/H3 (the TV index matters) vs H2 (only the amp level matters).
+
+### U2 — What output device and volume behaviour is eARC? 🤖
+- **Test:** from the baseline dump, read `Devices:` under `STREAM_MUSIC`,
+  `mFullVolumeDevices`, `mFixedVolumeDevices`, `absolute volume devices=`,
+  `adjust-only absolute volume devices=`, `mHdmiCecVolumeControlEnabled`,
+  `mHdmiSystemAudioSupported`.
+- **Outcomes:**
+  - `0x40001`/`0x40000` in **full volume** → H2 (or H3 if also listed as absolute).
+  - Listed in **absolute volume devices** → H3 (AVB active).
+  - Neither, with a per-device index under `Current:` → H1.
+
+### U3 — Is the TV sending CEC volume to the amp? 🤖 + 👤
+- **Test:** `dumpsys hdmi_control` before and after pressing Vol− a few times; look
+  for `<User Control Pressed>` (0x44, operand 0x42) or `<Set Audio Volume Level>`
+  (0x73) in the message history, and `<Report Audio Status>` (0x7A) replies.
+  `cmd hdmi_control help` lists the available shell controls on this build.
+- **Decides:** whether the amp ever reports its level, which is needed for the OSD in
+  the H2/H3 cases.
+
+### U4 — Can an app read and set the eARC level? 🤖
+- **Test (read):** `adb shell cmd media_session volume --stream 3 --get` with eARC active.
+- **Test (set, downward only):** with the amp knob low,
+  `adb shell cmd media_session volume --stream 3 --set <current-2>` and confirm with
+  👤 that the amp/TV actually got quieter. Then repeat the same call from a debug
+  button in the app (`AudioManager.setStreamVolume`). The shell has more privileges
+  than an app, so the app call must be tested separately.
+- **Outcomes:** works from the app → G1 is feasible on-TV. Ignored for the full-volume
+  device → move to fallback A/B/C.
+
+### U5 — How can we observe volume changes? 🤖
+Candidates, ranked best first:
+1. Dynamic receiver for `android.media.VOLUME_CHANGED_ACTION` (hidden, but delivered
+   in practice). Check that `EXTRA_VOLUME_STREAM_TYPE` = 3 fires on remote presses.
+2. `ContentObserver` on `Settings.System` keys matching `volume_music_hdmi*`. Find the
+   exact key names with `settings list system | grep volume` before/after pressing Vol−.
+3. Polling `getStreamVolume` every 500 ms while the screen is on (last resort).
+- **Test:** a debug build logs all three. 👤 Press Vol± and mute on the remote.
+- **Note:** in the H2 case none of these fire, because the TV index never changes. We'd
+  need `<Report Audio Status>` (system-only) or the amp's network API.
+
+### U6 — When and how does the TV reset volume? 🤖 + 👤
+- **Test:** run `adb logcat -v time -b all > reset.log` plus a 500 ms poll of
+  stream 3 volume. 👤 Perform each scenario, noting the wall-clock time:
+  1. Standby → on (remote power button)
+  2. Full reboot (`adb reboot` or unplug)
+  3. Amp off → on while TV is on
+  4. Switch TV input away from and back to an HDMI source / apps
+  5. Leave the TV idle until screen-saver/sleep, then wake
+- **Record:** which scenarios reset to 100 %, and how many ms after
+  `SCREEN_ON`/device-added the reset lands. That gives the settle delay and retry
+  window for the Restorer.
+
+### U7 — Does a background service survive standby and boot? 🤖
+- **Test:** install the debug build with a `specialUse` FGS that logs a heartbeat
+  every 30 s. Check `BOOT_COMPLETED` delivery time after reboot and heartbeats across
+  a 1 h standby. Test with and without the `deviceidle whitelist` entry.
+- **Also check:** does TCL/Google TV "quick start"/eco standby freeze or kill the
+  process? (`dumpsys activity processes | grep earcvolume` after standby.)
+
+### U8 — Can we draw an on-screen indicator? 🤖 + 👤
+- **Test:** grant `SYSTEM_ALERT_WINDOW` via `appops`, show a
+  `TYPE_APPLICATION_OVERLAY` bar from the service over (a) the home screen, (b) a
+  streaming app (YouTube/Netflix), (c) an HDMI input. Fallback: a text `Toast`.
+- **Feedback needed:** 👤 does it appear in each context? Is it readable from the couch?
+  Does it steal remote focus? It must not.
+
+### U9 — Race with the TV's own reset 🤖
+- **Test:** using U6 timings, run the restore at +0, +500, +1500, +3000 ms after the
+  trigger and verify that the level sticks 10 s later. Repeat 10× per scenario.
+- **Pass:** 10/10 sticks with no audible 100 % burst. 👤 report if any burst is heard
+  at a low amp setting.
+
+### U10 — What does the amp expose? 👤 → 🤖
+- **Needed only if H2.** Tell me the amp model. I'll check for an IP control API
+  (and port scan it on the LAN with your OK) or an IR code set.
+
+---
+
+## Exit criteria (before writing the real service)
+
+- [ ] H1/H2/H3/H4 decided (U1–U3)
+- [ ] Restore mechanism proven to make it quieter, from the app (U4)
+- [ ] Change-detection mechanism chosen (U5)
+- [ ] Reset scenarios and timings recorded (U6), restore race solved (U9)
+- [ ] Service survives boot and standby (U7)
+- [ ] OSD method chosen (U8)
+
+## Results log
+
+| Date | Unknown | Result | Notes |
+|------|---------|--------|-------|
+| 2026-12-04 | Phase 0 | Hisense "SmartTV 4K FFM" (HVCL), Android 14 / API 34, Google TV | Amp on HDMI 3 identifies over CEC as "Soundbar", CEC 2.0, supports `<Set Audio Volume Level>` |
+| 2026-12-04 | U2 | **H3: Absolute Volume Behavior.** `absolute volume devices=0x40000,0x40001`, CEC volume control on, System Audio active | Link actually runs as **ARC** (`mEarcStatus: 2` = ARC pending, route `hdmi_arc`), not eARC. Indexes: `volume_music_hdmi_arc=68`, `volume_music_hdmi_earc=100` |
+| 2026-12-04 | U3 | The TV mirrors the amp. The amp sends `<Report Audio Status>` and the TV copies it into `STREAM_MUSIC` (`setStreamVolume … flags:0x2001 from android`). Remote keys → `<User Control Pressed> Volume Down`, one step = ~6 units | The only `<Set Audio Volume Level>` the TV ever sent was `0x7F` (AVB support probe, "no change"). The TV never sent `0x64`. |
+| 2026-12-04 | U1 (partial) | **The amp itself reports 100** right after reconnect (08:26:42, `50:7A:64`). It was at 31 at 23:40 the night before. | The reconnect at 03:27 (TV maintenance wake?) predates the CEC history. Open question: does the amp reset itself to 100 (power-on volume setting), or does it misread the `0x7F` probe as "max"? → U1b |
+| 2026-12-04 | U4 | Shell `setStreamVolume(64)` → **ignored**, no CEC sent. Shell `adjustStreamVolume(LOWER, flags 0)` → **ignored**. `input keyevent VOLUME_DOWN` → **works** (68→62, CEC UCP sent) | Key path uses `adjustSuggestedStreamVolume` with flags `0x1005` (FROM_KEY\|PLAY_SOUND\|SHOW_UI). Next: test app-side variants (U4b) |
+| 2026-12-04 | U5 | `VOLUME_CHANGED` is sent with `device:262144` (`0x40000`, hdmi_arc) on every amp report | Dynamic receiver for `android.media.VOLUME_CHANGED_ACTION` should work |
+| 2026-12-04 | U1b | **Root cause (likely): the DAC is powered from the TV's rear USB 2 port, which this TV switches off in standby.** Every wake is a cold boot for the DAC, which starts at 100. | User-confirmed. The old TV had a USB "charging"-type setting that kept the port powered. No equivalent found on this TV: searched `settings` and the strings in TvSettings + `com.vt.customsettings`. "PowerMOD Power" is for Hisense laser TVs, not USB. Fix: power the DAC from a separate USB supply, then re-test whether the AVB `0x7F` probe alone changes the level (cause b). |
+| 2026-12-04 | U1b | Standby/wake at 09:49: the DAC reported 62 before `<Standby>`, then **100 on its first report after hotplug, before** the TV's `0x7F` probe | Confirms power loss as the cause. Timeline: hotplug +0 s, report 100 at +1 s, ARC route flaps until about +5 s |
+| 2026-12-04 | U4b | From the **app**: `adjustStreamVolume(LOWER, 0)` and `adjustSuggestedStreamVolume` send CEC volume-down (works). `setStreamVolume` sends `<Set Audio Volume Level>`, which the **PS100 ACKs but ignores**: the TV's index changes and the DAC doesn't, a dangerous desync. `dispatchMediaKeyEvent` has no effect | The restore must use relative steps only, **never** `setStreamVolume` |
+| 2026-12-04 | U4b | The PS100 has **16 steps** (6.25 per press on the 0–100 scale). It applies every press, but `<Report Audio Status>` lags 2–3 presses behind | A closed loop reading the index overshot (25 → 0). Fix: compute the steps needed, send them 400 ms apart, wait 1.5 s for reports to settle, then re-check |
+| 2026-12-04 | U6/U9 | **End-to-end standby/wake ×2: restored to saved 31 both times.** Timeline (2nd run): screen on +0, DAC reports 100 at +2.1 s, ARC route at +4.6 s, first press +5.5 s, 68 at +7 s, 31 at +16 s | Slow because (1) a 100 ms route drop at +7.4 s discarded pending presses and caused a 3.7 s gap, (2) 1.5 s settle before the first batch, (3) 1 of 6 presses lost. Fixed: keep pending presses across route drops, no settle before the first press, settle 1.0 s. Expected ~+10 s to target. Re-test pending |
+| 2026-12-04 | U9 | 3rd wake test: the OSD "(restored)" appeared (U8 ✓), but the restore **overshot to 6** (target 31) | The "ARC added" callback after the 100 ms route drop restarted the restore, so pending presses were discarded and recomputed from a stale index (75) on top of the presses still in flight. Fixed: triggers during an active restore only extend its deadline. Re-test pending |
+| 2026-12-04 | U9 | 4th wake test: duplicate triggers were ignored ✓, but it **overshot to 12** | Batch 1 sent 10 presses (one lost in the route drop). The DAC applied all of them but its reports lagged ~3 s, so the re-check 1 s after the last press read 50 instead of 37 and added 3 more. Fixed: re-check only after the reported value has been unchanged for 2.5 s. Re-test pending |
+| 2026-12-04 | U6/U9 | 5th test, normal standby: **restored to 31** ✓ (DAC 100 at +2 s, 56 at +7 s, 31 at +14 s) | 4 presses were wasted before ARC switched to absolute volume |
+| 2026-12-04 | U6/U9 | 5th test, **short standby, DAC kept power**: the DAC was at 31, but the app read **100** and stepped it to **0** | After wake the TV holds ARC in `DEVICE_VOLUME_BEHAVIOR_FULL`: the index reads a fake 100, and presses only move the local index by 1 (99, 98…). About 0.3–1 s after ARC is re-added, the TV sends `<Give Audio Status>` itself and the index snaps to the DAC's real level. Fixed: no reading or pressing until ARC has been back for 1.5 s (after screen-on, wait for ARC-added first, with an 8 s fallback). Re-test both kinds of standby |
+| 2026-12-04 | U6/U9 | 6th test, normal standby: **restored to 31 with no wasted presses** ✓ (DAC 100 at +3 s, 11 presses from +7 s, 31 at +14 s) | ARC trust gate works |
+| 2026-12-04 | U6/U9 | 6th test, short standby (DAC kept power): the wake was handled correctly (index snapped to the real 31 at +3.8 s). But the user pressed standby again at +7.4 s; the TV set FULL behaviour (index 100) **0.24 s before** `SCREEN_OFF` reached the app, and the app planned 11 presses from that 100. None were sent, by luck | Standby race. Fixed: plan presses only from a reading that has been unchanged for ≥ 1 s. Re-test the short standby |
+| 2026-12-04 | U6/U9 | 7th test, two short standbys (DAC kept power). 1st: wake 10:27:59, back to standby at +6 s; no presses planned (race fix held). 2nd: wake 10:28:10, settled at 31 at +9 s with no presses. CEC history: DAC reported 31 (`0x1F`) throughout, no Volume Down sent | **Pass.** Short standby and quick re-standby handled |
+| 2026-12-04 | U7 | Full power cycle: **app never started.** `LOCKED_BOOT_COMPLETED`/`BOOT_COMPLETED` were queued for `BootReceiver`, but ActivityManager looped `Failure starting process` (~2800 times in 2 min, no reason logged). The DAC came up at 100 (`50:7A:64`) and stayed there; lowered to 31 manually via `input keyevent`. Opening the app by hand started it at once. Cause: Hisense DeviceAssistant (`com.vt.tv.protector`, `hook_service`) blocks auto-launch of apps not on its boot whitelist | **Fail.** User must allow auto launch in Device Assistant → App Manager. Re-test the power cycle after |
+| 2026-12-04 | U7 | Power cycle after allowing auto launch: **still blocked** (~2900 start failures; DAC at 100, lowered to 31 manually). The toggle did save: `settings global allowed_self_launch_3rd_packages` contains the package. Decompiled `services.jar`: the block is `com.vt.hisensehook.AppSwitchVtImp.beforeStartProcess` → `VtInterceptApp.blockProcStart`. `intercept3rdProc` reads the allowed list only once per boot, on its first call, and caches it with an `XXX.XXXX` sentinel, so a read that runs too early is never refreshed. Enabled `persist.log.tag.HiPerf V` and `persist.sys.perf.log true` to log the reason on the next boot | Re-test the power cycle with HiPerf logging |
+| 2026-12-04 | U7 | Power cycle with HiPerf logging: **blocked**; HiPerf log confirms `[VtInterceptApp] intercept 3rd app.processName: io.github.nbrideau.earcvolume(broadcast) before boot_completed` (~3900 times, for at least 2 min). The allowed-list load message never appears, although the package is in `allowed_self_launch_3rd_packages`, so the Device Assistant toggle has no effect at boot on this firmware. DAC lowered 100 → 31 manually. The amp's analog master is at 15 %, which caps the risk | Choose a bypass: `persist.vt.hi_intercept_proc=0` (global) or a package name matching the code's exemption list |
+| 2026-12-04 | U7 | Same boot, checked later: the block is **time-limited**. `VtUniversalBatchStartProc.bootServiceRunnable` clears `persist.vt.hi_interce_after_launcher` at `mTime:300` (about 5 min after boot), and the app then started by itself (`BOOT_COMPLETED` at 10:48:11, settled at 31). Turbo mode (`persist.sys.hi_perf_mode`, the only setting Device Assistant writes for it) is not read by `intercept3rdProc` or the boot timer | Auto start works, but 5 min late; the DAC sits at 100 until then. Turbo mode ruled out by code |
+| 2026-12-04 | U7 | Power cycle with `persist.vt.hi_intercept_proc=0` (set by the user over ADB; it persisted): **pass**. No interceptions, no start failures. `LOCKED_BOOT_COMPLETED` at 10:52:33, service up at 10:52:53, DAC reported 100 → 11 presses → 31 at 10:53:00 (about 7 s after the service started), settled 10:53:07. HiPerf debug logging turned back off | **Pass.** Requires `persist.vt.hi_intercept_proc=0` on this Hisense firmware |
+| 2026-12-04 | — | This TV only logs errors by default (`log.tag=E`). Enable app logs with `setprop persist.log.tag.EarcVolume V` | Log tag can't contain spaces |
+| 2026-12-04 | — | Set CEC history to 1000 (`cmd hdmi_control history_size set 1000`) to capture a full standby/wake cycle | Resets on reboot |
+
+### Follow-up tests added after Phase 0
+
+**Context (from user, 2026-12-04):** the "amp" is an **SMSL PS100** DAC (HDMI ARC input,
+CEC, no network control). With the **old TV**, the volume survived sleep cycles and reset
+only after a *full power cycle*. So the DAC probably keeps its level in RAM and powers up at
+100. Fallback A (network control) is ruled out.
+
+**U1b — Who causes the jump to 100? 👤 + 🤖**
+Candidate causes:
+- **(a) Power loss.** The DAC loses power in standby (for example, it's powered from a TV USB port
+  that this TV switches off in standby) and comes back at its power-on default of 100.
+- **(b) AVB probe.** The new TV sends `<Set Audio Volume Level> 0x7F` on every
+  reconnect. The old TV (no AVB) never did. The DAC may read 0x7F (127) as a level and clamp it to 100.
+- **(c)** The DAC resets its volume on ARC re-initiation.
+
+
+Make sure nothing is playing, and switch the speakers off or mute at the amp. Note the amp
+level (currently 62). Put the TV in standby with the remote, wait 1 min, wake it, then tell me.
+I'll read the CEC history to see the order of events:
+- `<Set Audio Volume Level> 0x7F` **followed by** a report of `0x64` → the amp misreads
+  the AVB probe. Fix on the TV side (avoid AVB) or in the amp firmware.
+- A report of `0x64` with no TV command before it → the amp's **power-on volume** setting.
+  Check the amp menu for "Initial/Power-on volume". That may fix it with no app at all.
+- Also repeat with the **amp** power-cycled while the TV stays on.
+
+**U4b — Which app API reaches the amp? 🤖**
+The debug build tries each of these once, downward only, and logs the CEC result:
+1. `adjustStreamVolume(STREAM_MUSIC, ADJUST_LOWER, 0x1000 /*FLAG_FROM_KEY*/ | FLAG_SHOW_UI)`
+2. `adjustSuggestedStreamVolume(ADJUST_LOWER, USE_DEFAULT_STREAM_TYPE, 0x1000 | FLAG_SHOW_UI)`
+3. `AudioManager.dispatchMediaKeyEvent(KEYCODE_VOLUME_DOWN down/up)`
+4. `setStreamVolume(STREAM_MUSIC, current-6, FLAG_SHOW_UI)` (an app may differ from the shell)
+If none works, the fallback is an AccessibilityService (cannot inject keys, so this is unlikely), the amp's network
+API, or a host-side ADB daemon sending `input keyevent`.
