@@ -29,6 +29,8 @@ import androidx.core.content.ContextCompat;
  *  ARMED     – screen off or ARC gone: changes are ignored (the TV/DAC are tearing down).
  *  RESTORING – after boot, wake or ARC (re)connect: any level above the saved one is
  *              pulled back down until it stays put. Never raises volume.
+ *  TESTING   – the user asked for a test restore: one volume-down press, then check that
+ *              the reported level followed ({@link #startTest}).
  *
  * Restores press volume-down in batches. After each batch settles, {@link StepModel#check}
  * confirms the level moved by about one amplifier step per press; anything else stops the
@@ -91,11 +93,13 @@ public class VolumeGuardService extends Service {
      * "Restoring". Covers the ~5 min Hisense boot block (TEST_PLAN U7, U11) with margin.
      */
     private static final long BOOT_ANNOUNCE_WINDOW_MS = 10 * 60_000;
+    /** A test restore that hasn't settled by now is reported as failed. */
+    private static final long TEST_MAX_MS = 15_000;
 
     /** Set while the service is running. Main thread only. */
     static VolumeGuardService instance;
 
-    enum State { TRACKING, ARMED, RESTORING }
+    enum State { TRACKING, ARMED, RESTORING, TESTING }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private AudioManager audio;
@@ -129,6 +133,10 @@ public class VolumeGuardService extends Service {
     private int restorePresses;
     private int batches;
     private int resets;
+    /** Test restore: reading before the press, when it started, who to tell. */
+    private int testBefore;
+    private long testStartedAt;
+    private Runnable testListener;
 
     static void start(Context context) {
         ContextCompat.startForegroundService(context, new Intent(context, VolumeGuardService.class));
@@ -226,7 +234,7 @@ public class VolumeGuardService extends Service {
             if (ArcRoute.find(removed) == null) return;
             EventLog.d("ARC removed; state=" + state);
             // Route flaps during reconnect; only arm if we were tracking.
-            if (state == State.TRACKING) setState(State.ARMED, "ARC removed");
+            if (state == State.TRACKING || state == State.TESTING) setState(State.ARMED, "ARC removed");
         }
     };
 
@@ -239,7 +247,8 @@ public class VolumeGuardService extends Service {
                 restoreTick(); // react immediately instead of waiting for the next poll
                 break;
             case ARMED:
-                EventLog.d("ignored change " + prev + "->" + now + " while armed");
+            case TESTING:
+                EventLog.d("ignored change " + prev + "->" + now + " while " + state);
                 break;
             case TRACKING:
                 if (prev >= 0 && now - prev > JUMP_LIMIT && now > saved()) {
@@ -461,6 +470,130 @@ public class VolumeGuardService extends Service {
         if (!restoringShown) return;
         restoringShown = false;
         osd.hide();
+    }
+
+    // --- test restore -------------------------------------------------------------------
+
+    /**
+     * Sends one volume-down press and checks that the reported level follows, like one restore
+     * batch. Doubles as the compatibility check: on a full-volume TV the reading won't move.
+     * The saved level is left alone (we never raise the volume, so the user presses volume-up
+     * to undo). Returns null if the test started, else why it can't run now. {@code listener}
+     * runs on the main thread when the result is in {@link VolumeStore#lastTest}.
+     */
+    String startTest(Runnable listener) {
+        if (state == State.TESTING) return "A test is already running.";
+        if (state != State.TRACKING) return "Busy restoring the volume. Try again in a few seconds.";
+        if (!power.isInteractive()) return "The screen is off.";
+        AudioDeviceInfo arc = ArcRoute.current(audio);
+        if (arc == null) return "Audio isn't going to an HDMI ARC/eARC device.";
+        long now = SystemClock.elapsedRealtime();
+        if (!readingsTrusted(now) || now - lastSeenVolumeChangeAt < READING_STABLE_MS
+                || now - lastVolumeEventAt < SETTLE_MS) {
+            return "The volume is still changing. Try again in a few seconds.";
+        }
+        int before = current();
+        if (before <= 0) return "The volume is at 0. Turn it up a little first.";
+        useModelFor(arc);
+        testBefore = before;
+        testStartedAt = now;
+        testListener = listener;
+        lastSeenVolume = before;
+        lastSeenVolumeChangeAt = now;
+        setState(State.TESTING, "test restore from " + before);
+        lastWriteAt = now;
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0);
+        handler.postDelayed(testLoop, RESTORE_TICK_MS);
+        return null;
+    }
+
+    boolean testing() {
+        return state == State.TESTING;
+    }
+
+    /** Stops telling an activity that has gone away. */
+    void clearTestListener(Runnable listener) {
+        if (testListener == listener) testListener = null;
+    }
+
+    private final Runnable testLoop = new Runnable() {
+        @Override
+        public void run() {
+            long now = SystemClock.elapsedRealtime();
+            if (state != State.TESTING) {
+                finishTest(null, "Interrupted (" + state + "). Run it again with the screen on.");
+                return;
+            }
+            int cur = current();
+            if (cur != lastSeenVolume) {
+                lastSeenVolume = cur;
+                lastSeenVolumeChangeAt = now;
+            }
+            boolean settled = now - Math.max(lastWriteAt,
+                    Math.max(lastVolumeEventAt, lastSeenVolumeChangeAt)) >= SETTLE_MS;
+            if (!settled && now - testStartedAt < TEST_MAX_MS) {
+                handler.postDelayed(this, RESTORE_TICK_MS);
+                return;
+            }
+            StepModel.Result r = model.check(testBefore, cur, 1);
+            EventLog.i("test: 1 press moved " + testBefore + " -> " + cur + ": " + r);
+            if (r == StepModel.Result.OK) {
+                model.learn(testBefore - cur, 1);
+                store.saveModel(modelKey, model);
+            }
+            setState(State.TRACKING, "test done");
+            osd.show(cur, max());
+            finishTest(r, describeTest(r, testBefore, cur));
+        }
+    };
+
+    private void finishTest(StepModel.Result r, String message) {
+        handler.removeCallbacks(testLoop);
+        if (r == null) EventLog.w("test: " + message);
+        store.setLastTest(r == null ? "INTERRUPTED" : r.name(), message);
+        Runnable l = testListener;
+        testListener = null;
+        if (l != null) l.run();
+    }
+
+    private String describeTest(StepModel.Result r, int before, int after) {
+        String moved = "1 press: " + before + " -> " + after + ". ";
+        switch (r) {
+            case OK:
+                if (before - after == 1) {
+                    return moved + "Probably works, but check your amplifier's own display went"
+                            + " down one step. A change of 1 is normal for an amp with 100 steps,"
+                            + " and also what a TV that doesn't report the amp's level does.";
+                }
+                return moved + "Works: the TV reports your amplifier's real volume, so restores"
+                        + " can bring it back down. Press volume-up to undo.";
+            case AT_FLOOR:
+                return moved + "Reached 0, so the step couldn't be measured. Turn the volume up"
+                        + " and test again.";
+            case NO_EFFECT:
+                return moved + "Doesn't work: the reported level didn't move. Either the press"
+                        + " didn't reach the amplifier, or this TV doesn't report the amplifier's"
+                        + " volume. Automatic restore can't work safely here.";
+            case TOO_SMALL:
+                return moved + "Suspicious: it moved less than your own key presses do. This TV"
+                        + " may not report the amplifier's real volume.";
+            case TOO_LARGE:
+                return moved + "It moved more than expected. Make sure nobody else pressed a"
+                        + " volume key, then test again.";
+            default: // ROSE, RESET
+                return moved + "The level went up during the test (the amplifier reset, or"
+                        + " someone pressed volume-up). Test again.";
+        }
+    }
+
+    /** {@code adb shell dumpsys activity service io.github.nbrideau.earcvolume/.VolumeGuardService [events]} */
+    @Override
+    protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter out, String[] args) {
+        out.println(Diagnostics.report(this));
+        out.println("State: " + state);
+        boolean all = args != null && args.length > 0 && "events".equals(args[0]);
+        out.println(all ? "--- event log ---" : "--- last 50 events (add 'events' for all) ---");
+        for (String line : EventLog.tail(all ? Integer.MAX_VALUE : 50)) out.println(line);
     }
 
     // --- helpers ------------------------------------------------------------------------

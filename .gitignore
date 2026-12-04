@@ -9,3 +9,8 @@
 .cxx
 local.properties
 probe-out/
+
+# Release signing: never commit (docs/RELEASING.md)
+keystore.properties
+*.jks
+*.keystore

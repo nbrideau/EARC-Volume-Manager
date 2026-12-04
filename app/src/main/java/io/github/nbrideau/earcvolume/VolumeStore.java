@@ -22,6 +22,9 @@ final class VolumeStore {
     private static final String KEY_BOOT_COUNT = "boot_count";
     private static final String KEY_BOOT_START_S = "boot_start_s";
     private static final String KEY_BOOT_LATE = "boot_late";
+    private static final String KEY_TEST_RESULT = "test_result";
+    private static final String KEY_TEST_MESSAGE = "test_message";
+    private static final String KEY_TEST_AT = "test_at";
     private static final String STEP = "step|";
     private static final String SAMPLES = "samples|";
     private static final String USER_DELTA = "user_delta|";
@@ -81,6 +84,30 @@ final class VolumeStore {
 
     void resume() {
         prefs.edit().remove(KEY_PAUSED).putInt(KEY_STRIKES, 0).apply();
+    }
+
+    // --- test restore --------------------------------------------------------------------
+
+    void setLastTest(String result, String message) {
+        prefs.edit()
+                .putString(KEY_TEST_RESULT, result)
+                .putString(KEY_TEST_MESSAGE, message)
+                .putLong(KEY_TEST_AT, System.currentTimeMillis())
+                .apply();
+    }
+
+    /** {@link StepModel.Result} name or "INTERRUPTED" of the last test restore, or null. */
+    String lastTestResult() {
+        return prefs.getString(KEY_TEST_RESULT, null);
+    }
+
+    String lastTestMessage() {
+        return prefs.getString(KEY_TEST_MESSAGE, null);
+    }
+
+    /** Wall-clock time of the last test restore, or 0. */
+    long lastTestAt() {
+        return prefs.getLong(KEY_TEST_AT, 0);
     }
 
     // --- diagnostics ---------------------------------------------------------------------

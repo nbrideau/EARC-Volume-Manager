@@ -4,18 +4,25 @@ import android.content.Context;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Logcat plus a persistent event log, so unattended events (overnight wakes, boots, crashes)
@@ -26,6 +33,9 @@ import java.util.concurrent.Executors;
  * {@link #MAX_BYTES} to {@code events.1.log}. Read it with {@code scripts/pull-events.sh}.
  * Each line: wall-clock time, uptime in seconds (the wall clock can be wrong right after boot,
  * before network time), level, message.
+ *
+ * Release builds can't use {@code run-as}, so the log is also readable through the
+ * diagnostics screen and {@code dumpsys} ({@link #tail}).
  */
 final class EventLog {
     static final String TAG = "EarcVolume";
@@ -75,6 +85,39 @@ final class EventLog {
     static void w(String msg, Throwable t) {
         Log.w(TAG, msg, t);
         append("W", msg + ": " + t);
+    }
+
+    /**
+     * The last {@code max} lines across both files, oldest first. Waits briefly for queued
+     * lines to be written. Reads files: call off the main thread.
+     */
+    static List<String> tail(int max) {
+        try {
+            writer.submit(() -> {}).get(2, TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+            // read what's there
+        }
+        ArrayDeque<String> lines = new ArrayDeque<>();
+        synchronized (lock) {
+            if (dir != null) {
+                readInto(new File(dir, OLD_FILE), lines, max);
+                readInto(new File(dir, FILE), lines, max);
+            }
+        }
+        return new ArrayList<>(lines);
+    }
+
+    private static void readInto(File file, ArrayDeque<String> lines, int max) {
+        if (!file.exists()) return;
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                new FileInputStream(file), StandardCharsets.UTF_8))) {
+            for (String l; (l = in.readLine()) != null; ) {
+                lines.addLast(l);
+                if (lines.size() > max) lines.removeFirst();
+            }
+        } catch (IOException e) {
+            Log.e(TAG, "event log read failed", e);
+        }
     }
 
     private static void append(String level, String msg) {

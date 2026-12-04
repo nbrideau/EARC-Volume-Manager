@@ -1,26 +1,43 @@
 package io.github.nbrideau.earcvolume;
 
+import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Color;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
-import android.os.Build;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.Locale;
 
+/**
+ * Setup screen: one row per thing that has to be right for restores to work, each with what
+ * to do about it. Rebuilt whenever it might have changed (resume, test result).
+ */
 public class MainActivity extends AppCompatActivity {
-    private static final String VENDOR_DOCS =
-            "https://github.com/nbrideau/EARC-Volume-Manager/blob/main/docs/vendors/";
-    /** Brands with a page in docs/vendors/. */
-    private static final String[] VENDOR_PAGES = {"hisense"};
+    private enum Mark { OK, WARN, BAD, INFO }
+
+    /** The theme's focus state is faint on a TV across the room; grow the focused button. */
+    private static final View.OnFocusChangeListener GROW_ON_FOCUS = (view, has) ->
+            view.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f).setDuration(120);
 
     private VolumeStore store;
+    private LinearLayout checks;
+    /** First enabled action in the list, for initial focus. */
+    private Button firstButton;
+    private final Runnable onTestDone = this::refresh;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -28,19 +45,10 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         EventLog.d("onCreate");
         store = new VolumeStore(this);
-        findViewById(R.id.open_a11y).setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            } catch (ActivityNotFoundException e) {
-                EventLog.w("no accessibility settings screen", e);
-            }
-        });
-        findViewById(R.id.resume_restore).setOnClickListener(v -> {
-            EventLog.i("user resumed automatic restore (was paused: " + store.pausedReason() + ")");
-            store.resume();
-            VolumeGuardService.start(this); // restore now if needed
-            refresh();
-        });
+        checks = findViewById(R.id.checks);
+        findViewById(R.id.open_diagnostics).setOnFocusChangeListener(GROW_ON_FOCUS);
+        findViewById(R.id.open_diagnostics).setOnClickListener(
+                v -> startActivity(new Intent(this, DiagnosticsActivity.class)));
         VolumeGuardService.start(this);
     }
 
@@ -50,52 +58,208 @@ public class MainActivity extends AppCompatActivity {
         refresh();
     }
 
-    private void refresh() {
-        AudioManager am = getSystemService(AudioManager.class);
-        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        boolean a11y = VolumeKeyService.instance != null;
-        String osd = a11y ? "accessibility overlay"
-                : Settings.canDrawOverlays(this) ? "app overlay"
-                : "toast";
-        AudioDeviceInfo arc = ArcRoute.current(am);
-        String paused = store.pausedReason();
-
-        StringBuilder s = new StringBuilder(getString(R.string.app_name)).append("\n\n");
-        s.append(paused == null ? "Automatic restore on" : "Automatic restore PAUSED\n  " + paused);
-        s.append("\nSaved volume: ").append(store.getSaved(max));
-        s.append("\nCurrent volume: ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC))
-                .append(" / ").append(max);
-        s.append("\nRoute: ");
-        if (arc != null) {
-            s.append(ArcRoute.isEarc(arc) ? "HDMI eARC (untested)" : "HDMI ARC");
-            StepModel m = store.loadModel(ArcRoute.key(arc));
-            s.append("\nAmp step: ").append(m.known()
-                    ? String.format(Locale.US, "%.1f per press (from %d restore batches)", m.step, m.samples)
-                    : "not measured yet");
-        } else {
-            String last = store.lastRoute();
-            s.append("not ARC/eARC").append(last != null ? " (last: " + last + ")" : "");
-        }
-        s.append("\nAccessibility service: ").append(a11y ? "on" : "off (enable \""
-                + getString(R.string.a11y_label) + "\" in Accessibility)");
-        s.append("\nOn-screen display: ").append(osd);
-        long bootS = store.bootStartS();
-        if (bootS >= 0) {
-            s.append("\nLast boot: started ").append(bootS).append(" s after boot");
-            if (store.bootLate()) {
-                s.append(" (LATE)\n  Your TV kept the app from starting at boot, so the volume"
-                        + " wasn't restored right away.\n  Fix: ").append(vendorPage());
-            }
-        }
-        ((TextView) findViewById(R.id.status)).setText(s);
-        findViewById(R.id.resume_restore).setVisibility(paused != null ? View.VISIBLE : View.GONE);
+    @Override
+    protected void onDestroy() {
+        VolumeGuardService s = VolumeGuardService.instance;
+        if (s != null) s.clearTestListener(onTestDone);
+        super.onDestroy();
     }
 
-    private static String vendorPage() {
-        String brand = Build.BRAND.toLowerCase(Locale.ROOT);
-        for (String v : VENDOR_PAGES) {
-            if (brand.contains(v)) return VENDOR_DOCS + v + ".md";
+    private void refresh() {
+        Object focused = getCurrentFocus() != null ? getCurrentFocus().getTag() : null;
+        checks.removeAllViews();
+        firstButton = null;
+
+        AudioManager am = getSystemService(AudioManager.class);
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        AudioDeviceInfo arc = ArcRoute.current(am);
+
+        // Automatic restore
+        String paused = store.pausedReason();
+        if (paused == null) {
+            row(Mark.OK, "Automatic restore", "On. After the TV wakes, the volume is brought back"
+                    + " down to your saved level.", null, null);
+        } else {
+            row(Mark.BAD, "Automatic restore", "Paused: " + paused + "\nRun Test restore below. If"
+                    + " it works, resume.", getString(R.string.resume_restore), v -> {
+                EventLog.i("user resumed automatic restore (was paused: " + store.pausedReason() + ")");
+                store.resume();
+                VolumeGuardService.start(this); // restore now if needed
+                refresh();
+            });
         }
-        return VENDOR_DOCS;
+
+        // Audio output
+        if (arc == null) {
+            String last = store.lastRoute();
+            row(Mark.BAD, "Audio output", "Not HDMI ARC/eARC. Connect the amplifier to the TV's"
+                    + " HDMI ARC/eARC port and choose it as the TV's speaker."
+                    + (last != null ? "\nLast seen: " + last : ""), null, null);
+        } else if (ArcRoute.isEarc(arc)) {
+            row(Mark.WARN, "Audio output", "HDMI eARC \"" + arc.getProductName() + "\". eARC hasn't"
+                    + " been tested yet: please report how it goes (Diagnostics).", null, null);
+        } else {
+            row(Mark.OK, "Audio output", "HDMI ARC \"" + arc.getProductName() + "\"", null, null);
+        }
+
+        // Test restore
+        VolumeGuardService svc = VolumeGuardService.instance;
+        boolean testing = svc != null && svc.testing();
+        String test = store.lastTestResult();
+        Mark tm;
+        String td;
+        if (testing) {
+            tm = Mark.INFO;
+            td = "Testing: one volume-down press sent. Watch your amplifier…";
+        } else if (test == null) {
+            tm = Mark.WARN;
+            td = "Not run yet. Sends one volume-down press and checks that the TV reports the"
+                    + " amplifier's new level. This is how the app knows it can work on your setup.";
+        } else {
+            tm = "OK".equals(test) ? Mark.OK
+                    : "NO_EFFECT".equals(test) || "TOO_SMALL".equals(test) ? Mark.BAD : Mark.WARN;
+            td = store.lastTestMessage();
+        }
+        Button tb = row(tm, "Test restore", td, testing ? "Testing…" : "Test restore", v -> runTest());
+        tb.setEnabled(!testing);
+
+        // Saved level
+        StringBuilder sl = new StringBuilder("Saved ").append(store.getSaved(max)).append(" of ")
+                .append(max).append(", now ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC))
+                .append(". Change the volume as usual to set it; the app only ever lowers it.");
+        if (arc != null) {
+            StepModel m = store.loadModel(ArcRoute.key(arc));
+            sl.append("\nAmp step: ").append(m.known()
+                    ? String.format(Locale.US, "%.1f per press (measured %d time%s)", m.step, m.samples,
+                            m.samples == 1 ? "" : "s")
+                    : "not measured yet");
+        }
+        row(Mark.INFO, "Saved level", sl.toString(), null, null);
+
+        // Volume display
+        String osd = Diagnostics.osdMode(this);
+        if (osd.equals("toast")) {
+            row(Mark.WARN, "Volume display", "Plain pop-up messages only. For a proper volume"
+                    + " display, turn on \"" + getString(R.string.a11y_label) + "\" in"
+                    + " Accessibility. It does not read your screen.",
+                    getString(R.string.open_a11y_settings), v -> openAccessibility());
+        } else {
+            row(Mark.OK, "Volume display", "On (" + osd + ")", null, null);
+        }
+
+        // Battery
+        if (Diagnostics.ignoringBatteryOptimizations(this)) {
+            row(Mark.OK, "Battery optimisation", "Exempt: the TV won't put the app to sleep.", null, null);
+        } else {
+            row(Mark.WARN, "Battery optimisation", "Not exempt. Some TVs stop background apps in"
+                    + " standby, so the volume isn't restored on wake.",
+                    getString(R.string.allow), v -> requestBatteryExemption());
+        }
+
+        // Start at boot
+        long bootS = store.bootStartS();
+        if (store.bootLate()) {
+            row(Mark.BAD, "Start at boot", "Started " + bootS + " s after the last boot. Your TV"
+                    + " held the app back, so the volume wasn't restored right away.",
+                    getString(R.string.how_to_fix), v -> QrCode.show(this,
+                            getString(R.string.how_to_fix), Diagnostics.vendorPage()));
+        } else if (bootS < 0 || bootS > EarcVolumeApp.LATE_START_S) {
+            row(Mark.INFO, "Start at boot", "Not checked yet. Restart the TV once, then come back.",
+                    null, null);
+        } else {
+            row(Mark.OK, "Start at boot", "Started " + bootS + " s after the last boot.", null, null);
+        }
+
+        // Keep D-pad focus where it was; on first show, put it on the first action.
+        View v = focused != null ? checks.getRootView().findViewWithTag(focused) : null;
+        if (v == null || !v.isEnabled()) v = firstButton;
+        if (v == null || !v.isEnabled()) v = findViewById(R.id.open_diagnostics);
+        v.requestFocus();
+    }
+
+    private void runTest() {
+        VolumeGuardService s = VolumeGuardService.instance;
+        if (s == null) {
+            VolumeGuardService.start(this);
+            Toast.makeText(this, "Starting up. Try again in a few seconds.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        EventLog.i("user started test restore");
+        String why = s.startTest(onTestDone);
+        if (why != null) {
+            Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+            return;
+        }
+        refresh();
+    }
+
+    private void openAccessibility() {
+        if (!tryStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) {
+            explain("Open Settings > Accessibility on the TV and turn on \""
+                    + getString(R.string.a11y_label) + "\".");
+        }
+    }
+
+    @SuppressLint("BatteryLife") // not on Play; restoring on wake is the app's whole job
+    private void requestBatteryExemption() {
+        Intent ask = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName()));
+        if (tryStart(ask)) return;
+        if (tryStart(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) return;
+        explain("This TV has no screen for it. From a computer with adb:\n\n"
+                + "adb shell dumpsys deviceidle whitelist +" + getPackageName());
+    }
+
+    private boolean tryStart(Intent i) {
+        try {
+            startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            EventLog.w("no activity for " + i.getAction(), e);
+            return false;
+        }
+    }
+
+    private void explain(String text) {
+        new AlertDialog.Builder(this).setMessage(text)
+                .setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    /** Adds a check row. Returns its button, or a hidden one if it has none. */
+    private Button row(Mark mark, String title, String detail, String action, View.OnClickListener click) {
+        float dp = getResources().getDisplayMetrics().density;
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, (int) (8 * dp), (int) (24 * dp), (int) (8 * dp)); // room for the focus grow
+
+        TextView m = new TextView(this);
+        m.setText(mark == Mark.OK ? "✓" : mark == Mark.BAD ? "✗" : mark == Mark.WARN ? "!" : "•");
+        m.setTextColor(mark == Mark.OK ? Color.rgb(0x43, 0xA0, 0x47)
+                : mark == Mark.BAD ? Color.rgb(0xE5, 0x39, 0x35)
+                : mark == Mark.WARN ? Color.rgb(0xFB, 0x8C, 0x00) : m.getCurrentTextColor());
+        m.setTextSize(24);
+        m.setGravity(Gravity.CENTER);
+        r.addView(m, new LinearLayout.LayoutParams((int) (40 * dp), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView t = new TextView(this);
+        t.setText(title + "\n" + detail);
+        t.setTextSize(16);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        Button b = new Button(this);
+        if (action != null) {
+            b.setText(action);
+            b.setTag(title); // to restore focus after a rebuild
+            b.setOnClickListener(click);
+            b.setOnFocusChangeListener(GROW_ON_FOCUS);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginStart((int) (16 * dp));
+            r.addView(b, lp);
+        }
+        checks.addView(r);
+        if (action != null && firstButton == null) firstButton = b;
+        return b;
     }
 }

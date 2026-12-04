@@ -1,0 +1,62 @@
+# Releasing
+
+Releases are signed APKs on GitHub Releases, built by `.github/workflows/release.yml` when a
+`v*` tag is pushed. CI (`ci.yml`) builds an unsigned release APK on every push and PR and runs
+`scripts/check-release.sh` on it.
+
+## One-time: the signing key
+
+Every release must be signed with the **same key**, or Android refuses to update the app
+and users have to uninstall it (which loses their saved level and calibration). Lose the key
+and that's what happens to everyone. So:
+
+1. Create it, outside the repo:
+
+   ```sh
+   keytool -genkeypair -v -keystore ~/keys/earc-volume-release.jks \
+     -alias earc-volume -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Back up the `.jks` file and both passwords somewhere that isn't this machine, such as a
+   password manager. Never commit it: `.gitignore` covers `*.jks`, `*.keystore` and
+   `keystore.properties`.
+
+3. Add the GitHub repository secrets (Settings → Secrets and variables → Actions):
+
+   | Secret | Value |
+   |---|---|
+   | `EARC_KEYSTORE_BASE64` | `base64 -w0 ~/keys/earc-volume-release.jks` |
+   | `EARC_KEYSTORE_PASSWORD` | keystore password |
+   | `EARC_KEY_ALIAS` | `earc-volume` |
+   | `EARC_KEY_PASSWORD` | key password |
+
+4. Optional, for signed builds locally: create `keystore.properties` in the repo root:
+
+   ```properties
+   storeFile=/home/you/keys/earc-volume-release.jks
+   storePassword=...
+   keyAlias=earc-volume
+   keyPassword=...
+   ```
+
+   The same values can come from the `EARC_KEYSTORE`, `EARC_KEYSTORE_PASSWORD`,
+   `EARC_KEY_ALIAS` and `EARC_KEY_PASSWORD` environment variables, which win over the file.
+
+Note: the debug builds used during development are signed with the Android debug key. A
+release APK can't update a debug install. Uninstall first (this resets the saved level and
+calibration).
+
+## Each release
+
+1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
+2. Re-run the wake and power-cycle tests (TEST_PLAN U6/U7/U9) on that build.
+3. Commit, then tag and push:
+
+   ```sh
+   git tag v0.1.0 && git push origin v0.1.0
+   ```
+
+4. The workflow checks that the tag matches `versionName`, runs the unit tests, builds and
+   signs the APK, verifies the signature and `check-release.sh`, and publishes a
+   **pre-release** with the APK and its SHA-256. Edit the notes, and untick pre-release
+   once it has been tested on more than one TV.

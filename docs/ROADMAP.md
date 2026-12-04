@@ -52,17 +52,32 @@ Watch the `batch:` lines in the event log. The first restore after install probe
 
 ## Phase 2: Usable without adb knowledge
 
-- [ ] Setup screen with live checks: overlay or accessibility service, battery
-      whitelist, vendor boot-block status, saved level.
-- [ ] **"Test restore" button:** a 1–2 press step down that confirms the reported level
-      moved. This doubles as the compatibility check.
-- [ ] Diagnostics screen: device, Android version, route type, volume-behaviour guess,
-      measured step size, last N events from the event log. Show it as a **QR code that
-      opens a prefilled GitHub issue**, so users can report from the couch with no adb and no network permission.
-- [ ] A way to read the event log in release builds (`run-as` only works on debug builds),
-      e.g. through the diagnostics screen.
-- [ ] Release signing key (backed up, never committed), `versionCode` bumps, GitHub Actions
-      to build a signed APK on each tag.
+- [x] Setup screen with live checks (`MainActivity`): one row per check, each with a ✓/!/✗
+      mark, what's wrong, and a button to fix it. Checks: automatic restore (resume if
+      paused), audio output (ARC / eARC untested / not ARC), test restore, saved level and
+      amp step, volume display (accessibility, overlay or toast), battery exemption (asks
+      directly, then the settings list, then shows the adb command), start at boot
+      (LATE → "How to fix" shows the vendor page as a QR code).
+- [x] **"Test restore" button:** 1 press down, waits for the reading to settle, judges it
+      with `StepModel.check` like a restore batch, and learns the step if it's OK. The saved
+      level is left alone (we never raise the volume; the user presses volume-up to undo).
+      The result is stored and shown as the compatibility check. A change of 1 is flagged
+      as "probably works, check your amp's display": a 100-step amp and a full-volume TV
+      look the same. Tested on the Hisense/PS100: 31 → 25, OK.
+- [x] Diagnostics screen (`DiagnosticsActivity`): device, Android version, route, volume,
+      behaviour guess, step model, last test, restore state, boot start, display,
+      battery, the last 200 events, and a **QR code that opens a prefilled GitHub issue**
+      (`IssueLink`, max 1800 chars: the report plus as many recent non-debug events as
+      fit). It decodes to a complete link (checked with zxing on a TV screenshot).
+- [x] Event log in release builds: on the diagnostics screen, and through
+      `adb shell dumpsys activity service io.github.nbrideau.earcvolume/.VolumeGuardService [events]`.
+      `scripts/pull-events.sh` falls back to that when `run-as` isn't available.
+- [x] Release signing from env or a gitignored `keystore.properties`; `versionName` 0.1.0
+      (`versionCode` 2); `ci.yml` (tests, unsigned release, `check-release.sh`) and
+      `release.yml` (on `v*` tag: tag = versionName check, sign, `apksigner verify`,
+      pre-release with APK + SHA-256). See [RELEASING.md](RELEASING.md).
+- [ ] **You:** create the release key, back it up, and add the 4 repository secrets
+      (RELEASING.md).
 
 ## Phase 3: Public docs
 
