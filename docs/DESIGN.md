@@ -174,6 +174,15 @@ Battery optimisation exemption is likely needed so standby doesn't kill the serv
   first: opt-in only, raise only to the saved level and never above it, trust the step
   model (`StepModel`) only after several good batches, and check every batch as strictly
   as when lowering. The README and safety promises would need updating too.
+- **Calibrate per amp, not per TV.** The step calibration is keyed by `ArcRoute.key`
+  (type + product name + address of the ARC `AudioDeviceInfo`). On the Hisense the
+  product name is the TV's own model (`"SmartTV 4K FFM"`) and the address is empty, so
+  the key identifies the TV, not the amp. After an amp swap, the old step makes the
+  first restore stop as a mismatch (safe, but a wasted wake, and a strike towards
+  pausing). Options: find an amp identity apps can read (the CEC OSD name and vendor ID
+  need `HdmiControlManager`, which is system-only); reset calibration when the amp
+  seems to have changed (several mismatches in a row, or the reading jumping to a new
+  power-on default); or a "Re-measure step" button in the app.
 - **Startup without adb.** Asking someone who doesn't want their ears blown out to run
   `setprop persist.vt.hi_intercept_proc 0` is a bit much. Options to test:
   1. ~~The accessibility service~~: **ruled out**. The Hisense hook blocks its bind at
