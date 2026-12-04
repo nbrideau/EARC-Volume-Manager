@@ -9,6 +9,7 @@
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="materialButtonStyle">@style/Widget.EarcVolume.Button</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.EarcVolume.Dialog</item>
     </style>
     <style name="Theme.EarcVolume" parent="Base.Theme.EarcVolume" />
 
@@ -24,5 +25,27 @@
         <item name="android:paddingEnd">20dp</item>
         <item name="cornerRadius">8dp</item>
         <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <!-- Dialogs: a slightly lighter slate than the cards, same focus fill as the buttons. -->
+    <style name="ThemeOverlay.EarcVolume.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/dialog</item>
+        <item name="colorSurfaceContainerHigh">@color/dialog</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.EarcVolume.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.EarcVolume.DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.EarcVolume.DialogButton</item>
+    </style>
+
+    <style name="Widget.EarcVolume.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="backgroundTint">@color/dialog_button_bg</item>
+        <item name="android:textColor">@color/button_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="cornerRadius">8dp</item>
     </style>
 </resources>

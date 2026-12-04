@@ -17,6 +17,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.Locale;
@@ -205,14 +207,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void confirmTurnOff() {
-        new AlertDialog.Builder(this)
+        AlertDialog d = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.turn_off_title)
                 .setMessage("The volume display keeps working, but after the TV wakes the"
                         + " amplifier stays at whatever level it comes up at. On some setups"
                         + " that's 100.")
-                .setPositiveButton(R.string.turn_off, (d, w) -> setRestore(false))
+                .setPositiveButton(R.string.turn_off, (di, w) -> setRestore(false))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+        d.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus(); // OK on the remote shouldn't turn it off
     }
 
     private void setRestore(boolean on) {
@@ -277,8 +280,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void explain(String text) {
-        new AlertDialog.Builder(this).setMessage(text)
-                .setPositiveButton(android.R.string.ok, null).show();
+        new MaterialAlertDialogBuilder(this).setMessage(text)
+                .setPositiveButton(android.R.string.ok, null).show()
+                .getButton(AlertDialog.BUTTON_POSITIVE).requestFocus(); // else nothing looks focused
     }
 
     /** Adds a check row. Returns its button, or a hidden one if it has none. */

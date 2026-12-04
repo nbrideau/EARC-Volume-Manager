@@ -3,12 +3,16 @@ package io.github.nbrideau.earcvolume;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.WriterException;
@@ -51,24 +55,34 @@ final class QrCode {
         return Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888);
     }
 
-    /** A dialog with the link as a QR code and as text. */
+    /** A dialog with the link as a QR code and as text. Small enough that the link still fits under it on a TV
+     * (the dialog tops out around 380dp of a 540dp screen). */
     static void show(Context c, String title, String url) {
-        int size = (int) (360 * c.getResources().getDisplayMetrics().density);
+        float dp = c.getResources().getDisplayMetrics().density;
         ImageView img = new ImageView(c);
-        img.setImageBitmap(bitmap(url, size));
+        img.setImageBitmap(bitmap(url, (int) (200 * dp)));
+        img.setBackgroundColor(Color.WHITE); // short links come out a few px under size
+        img.setScaleType(ImageView.ScaleType.CENTER);
         TextView text = new TextView(c);
         text.setText(url);
-        text.setPadding(0, 16, 0, 0);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        text.setTextColor(ContextCompat.getColor(c, R.color.text_secondary));
+        text.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (24 * c.getResources().getDisplayMetrics().density);
-        box.setPadding(pad, pad, pad, 0);
-        box.addView(img);
-        box.addView(text);
-        new AlertDialog.Builder(c)
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = (int) (24 * dp);
+        box.setPadding(pad, (int) (8 * dp), pad, 0);
+        box.addView(img, new LinearLayout.LayoutParams((int) (200 * dp), (int) (200 * dp)));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = (int) (12 * dp);
+        box.addView(text, tlp);
+        new MaterialAlertDialogBuilder(c)
                 .setTitle(title)
                 .setView(box)
                 .setPositiveButton(android.R.string.ok, null)
-                .show();
+                .show()
+                .getButton(AlertDialog.BUTTON_POSITIVE).requestFocus(); // else nothing looks focused
     }
 }

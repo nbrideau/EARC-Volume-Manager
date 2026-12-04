@@ -671,7 +671,7 @@ public class VolumeGuardService extends Service {
         nm.createNotificationChannel(new NotificationChannel(
                 CHANNEL, getString(R.string.channel_guard), NotificationManager.IMPORTANCE_MIN));
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_stat_meter)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(getString(R.string.guard_running))
                 .setOngoing(true)
