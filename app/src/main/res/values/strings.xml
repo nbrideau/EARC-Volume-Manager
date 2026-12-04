@@ -7,4 +7,5 @@
     <string name="a11y_label">eARC Volume display</string>
     <string name="a11y_description">Lets eARC Volume show its volume display over other apps. It does not read your screen or your key presses.</string>
     <string name="open_a11y_settings">Open accessibility settings</string>
+    <string name="resume_restore">Resume automatic restore</string>
 </resources>

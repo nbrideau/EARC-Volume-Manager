@@ -113,6 +113,16 @@ passes through to reach it:
 ### Safety rules
 
 - The service never calls anything that raises the volume.
+- **Step model, checked every batch** (`StepModel`). The change per press is learned per
+  amp link: an amp it hasn't seen gets a 1-press probe, and the user's own presses give
+  a reference. After each batch settles, the change must be at least 1 per press and
+  within 2× of the expected step. "No movement" or "too little" means the reading isn't
+  the amp's real level (full-volume behaviour, H2), so the restore stops. Two such stops
+  in a row pause automatic restore until the user resumes it in the app. Too much
+  movement (a TV re-sync or the user pressing too) just re-plans. A small rise stops the
+  restore without counting as a strike.
+- **Hard caps per restore:** a press budget (`ceil(max / step) + 2` per amp reset, one
+  reset allowed) and 8 batches.
 - If the stored value is missing or corrupt, fall back to a conservative default
   (for example 10 % of max), never to max.
 - Persist to **device-protected storage** so the value is readable before the user
@@ -158,6 +168,12 @@ Battery optimisation exemption is likely needed so standby doesn't kill the serv
 - **eARC compatibility.** This TV runs the link as ARC (`mEarcStatus: 2`). The code
   already accepts `TYPE_HDMI_EARC` routes, but nothing has been tested on a real eARC
   link: timings, volume behaviour (full vs. absolute) and step size may differ.
+- **Restore upwards too (eventually).** Some ARC devices may power up at 0 (or below the
+  saved level), and today the app leaves them there: it only ever lowers (G2). Allowing
+  volume-up presses would break the central safety promise, so it needs its own safeguards
+  first: opt-in only, raise only to the saved level and never above it, trust the step
+  model (`StepModel`) only after several good batches, and check every batch as strictly
+  as when lowering. The README and safety promises would need updating too.
 - **Startup without adb.** Asking someone who doesn't want their ears blown out to run
   `setprop persist.vt.hi_intercept_proc 0` is a bit much. Options to test:
   1. ~~The accessibility service~~: **ruled out**. The Hisense hook blocks its bind at

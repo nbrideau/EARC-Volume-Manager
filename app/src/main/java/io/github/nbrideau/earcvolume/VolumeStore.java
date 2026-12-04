@@ -4,15 +4,27 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * Persists the user's last chosen ARC/eARC volume in device-protected storage,
- * so it is readable before first unlock (direct boot).
+ * Persists the user's last chosen ARC/eARC volume, per-amplifier step calibration, restore
+ * health and boot-start timing, in device-protected storage so it is readable before first
+ * unlock (direct boot).
  */
 final class VolumeStore {
     /** Used when nothing is stored yet. Deliberately quiet, never max (DESIGN.md safety rules). */
     static final int DEFAULT_VOLUME = 20;
+    /** Restores that stopped for a suspicious reason, in a row, before automatic restore is paused. */
+    static final int MAX_STRIKES = 2;
 
     private static final String PREFS = "volume";
     private static final String KEY_SAVED = "saved_volume";
+    private static final String KEY_STRIKES = "restore_strikes";
+    private static final String KEY_PAUSED = "restore_paused_reason";
+    private static final String KEY_ROUTE = "last_route";
+    private static final String KEY_BOOT_COUNT = "boot_count";
+    private static final String KEY_BOOT_START_S = "boot_start_s";
+    private static final String KEY_BOOT_LATE = "boot_late";
+    private static final String STEP = "step|";
+    private static final String SAMPLES = "samples|";
+    private static final String USER_DELTA = "user_delta|";
 
     private final SharedPreferences prefs;
 
@@ -29,5 +41,77 @@ final class VolumeStore {
 
     void setSaved(int volume) {
         prefs.edit().putInt(KEY_SAVED, volume).apply();
+    }
+
+    // --- step calibration, per amplifier link (ArcRoute.key) ----------------------------
+
+    StepModel loadModel(String key) {
+        return new StepModel(prefs.getFloat(STEP + key, 0f), prefs.getInt(SAMPLES + key, 0),
+                prefs.getInt(USER_DELTA + key, 0));
+    }
+
+    void saveModel(String key, StepModel m) {
+        prefs.edit()
+                .putFloat(STEP + key, (float) m.step)
+                .putInt(SAMPLES + key, m.samples)
+                .putInt(USER_DELTA + key, m.minUserDelta)
+                .apply();
+    }
+
+    // --- restore health ------------------------------------------------------------------
+
+    /** Records a suspicious stop. Returns true if this pauses automatic restore. */
+    boolean addStrike(String reason) {
+        int strikes = prefs.getInt(KEY_STRIKES, 0) + 1;
+        SharedPreferences.Editor e = prefs.edit().putInt(KEY_STRIKES, strikes);
+        boolean pause = strikes >= MAX_STRIKES;
+        if (pause) e.putString(KEY_PAUSED, reason);
+        e.apply();
+        return pause;
+    }
+
+    void clearStrikes() {
+        if (prefs.getInt(KEY_STRIKES, 0) != 0) prefs.edit().putInt(KEY_STRIKES, 0).apply();
+    }
+
+    /** Why automatic restore is paused, or null if it isn't. */
+    String pausedReason() {
+        return prefs.getString(KEY_PAUSED, null);
+    }
+
+    void resume() {
+        prefs.edit().remove(KEY_PAUSED).putInt(KEY_STRIKES, 0).apply();
+    }
+
+    // --- diagnostics ---------------------------------------------------------------------
+
+    void setLastRoute(String route) {
+        prefs.edit().putString(KEY_ROUTE, route).apply();
+    }
+
+    String lastRoute() {
+        return prefs.getString(KEY_ROUTE, null);
+    }
+
+    /** Boot count of the last boot this app ran in, or -1. */
+    int bootCount() {
+        return prefs.getInt(KEY_BOOT_COUNT, -1);
+    }
+
+    void setBootStart(int bootCount, long uptimeS, boolean late) {
+        prefs.edit()
+                .putInt(KEY_BOOT_COUNT, bootCount)
+                .putLong(KEY_BOOT_START_S, uptimeS)
+                .putBoolean(KEY_BOOT_LATE, late)
+                .apply();
+    }
+
+    /** Seconds after boot that the app first started in the last recorded boot, or -1. */
+    long bootStartS() {
+        return prefs.getLong(KEY_BOOT_START_S, -1);
+    }
+
+    boolean bootLate() {
+        return prefs.getBoolean(KEY_BOOT_LATE, false);
     }
 }

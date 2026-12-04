@@ -29,19 +29,26 @@ reports from them.
 
 The code assumes this exact setup in places. On other setups, these would misbehave:
 
-| Assumption | Risk elsewhere | Fix |
-|---|---|---|
-| `DAC_STEP = 100/16` (PS100) | An amp with 50/100 steps gets too few presses per batch; the restore crawls or times out | Calibrate: measure the reported change per press, store it per device |
-| The TV uses absolute volume | A full-volume TV reads a fake 100 forever; the app could press volume-down for 60 s and take the amp to 0 | Detect "presses don't move the index, or move it by 1" → stop, report unsupported, never retry blindly |
-| Link is ARC | eARC is untested | Log the route type. Mark it "untested" in the compatibility table |
-| Hisense boot block | Other vendors have their own background-start killers | Detect a late start after boot (uptime at `process start`), show it in the app, link a per-vendor page |
+| Assumption | Risk elsewhere | Fix | Status |
+|---|---|---|---|
+| `DAC_STEP = 100/16` (PS100) | An amp with 50/100 steps gets too few presses per batch; the restore crawls or times out | Calibrate: measure the reported change per press, store it per device | Done: `StepModel`, keyed by `ArcRoute.key`. An amp it hasn't seen gets a 1-press probe, then it learns from every good batch. Your own presses are sampled as a cross-check |
+| The TV uses absolute volume | A full-volume TV reads a fake 100 forever; the app could press volume-down for 60 s and take the amp to 0 | Detect "presses don't move the index, or move it by 1" → stop, report unsupported, never retry blindly | Done: every settled batch is checked (`StepModel.check`). No movement, or less than half the expected step per press, stops the restore. A second such stop in a row pauses automatic restore until the user resumes it in the app |
+| Link is ARC | eARC is untested | Log the route type. Mark it "untested" in the compatibility table | Done: logged on start and when ARC is added; shown in the app with "(untested)" for eARC |
+| Hisense boot block | Other vendors have their own background-start killers | Detect a late start after boot (uptime at `process start`), show it in the app, link a per-vendor page | Done: first start per `BOOT_COUNT` later than 180 s → "LATE" in the app with a link to `docs/vendors/` |
 
 Safety guarantees to state publicly and test:
 
-- It only ever lowers the volume. It never uses `setStreamVolume`.
-- There's a hard cap on presses per restore.
-- It bails out on anything unexpected.
-- It has no `INTERNET` permission.
+- [x] It only ever lowers the volume. It never uses `setStreamVolume`.
+- [x] There's a hard cap on presses per restore: `StepModel.budget` (enough for max → 0
+      once per amp reset, plus 2) and at most 8 batches.
+- [x] It bails out on anything unexpected: no movement, too little movement, a rise, more
+      than one amp reset, budget or batch cap reached, or a timeout after pressing.
+- [x] It has no `INTERNET` permission. `scripts/check-release.sh` checks the built APK
+      (and that `ProbeReceiver` isn't in it).
+
+Still to do before release: re-run the U6/U7/U9 wake and power-cycle tests on this build.
+Watch the `batch:` lines in the event log. The first restore after install probes with
+1 press.
 
 ## Phase 2: Usable without adb knowledge
 
@@ -92,4 +99,4 @@ in standby, try a separate USB power supply first.
       `probe-out/` is gitignored)
 - [x] LICENSE
 - [ ] Re-check history right before flipping the repo public
-- [ ] Debug-only `ProbeReceiver` absent from the release APK
+- [x] Debug-only `ProbeReceiver` absent from the release APK (`scripts/check-release.sh`)

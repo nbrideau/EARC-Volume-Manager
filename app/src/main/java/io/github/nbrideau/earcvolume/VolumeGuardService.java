@@ -9,7 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
-import android.media.AudioAttributes;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -22,8 +21,6 @@ import android.os.SystemClock;
 
 import androidx.core.content.ContextCompat;
 
-import java.util.List;
-
 /**
  * Keeps the HDMI ARC/eARC volume at the user's last chosen level.
  *
@@ -32,6 +29,11 @@ import java.util.List;
  *  ARMED     – screen off or ARC gone: changes are ignored (the TV/DAC are tearing down).
  *  RESTORING – after boot, wake or ARC (re)connect: any level above the saved one is
  *              pulled back down until it stays put. Never raises volume.
+ *
+ * Restores press volume-down in batches. After each batch settles, {@link StepModel#check}
+ * confirms the level moved by about one amplifier step per press; anything else stops the
+ * restore. Each restore also has a press budget and a batch cap. Two suspicious stops in a
+ * row pause automatic restore until the user resumes it in the app ({@link VolumeStore}).
  *
  * Background: see docs/DESIGN.md and the TEST_PLAN results log. On the Hisense/PS100 setup
  * the DAC loses power in standby and reports 100 ~1 s after hotplug; the ARC route
@@ -44,7 +46,6 @@ public class VolumeGuardService extends Service {
     private static final String EXTRA_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE";
     private static final String EXTRA_VALUE = "android.media.EXTRA_VOLUME_STREAM_VALUE";
     private static final String EXTRA_PREV_VALUE = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE";
-    private static final int TYPE_HDMI_EARC = 29; // AudioDeviceInfo.TYPE_HDMI_EARC (API 31)
 
     /** Poll interval while restoring. */
     private static final long RESTORE_TICK_MS = 200;
@@ -56,12 +57,11 @@ public class VolumeGuardService extends Service {
      * A single change bigger than this is a DAC reset, not a key press. Generous so that
      * coalesced reports while the user holds a key aren't mistaken for a reset.
      */
-    private static final int JUMP_LIMIT = 30;
-    /**
-     * The PS100 has 16 volume steps; each CEC volume key moves 100/16 = 6.25 on the TV's
-     * 0..100 scale (100, 93, 87, 81, 75, 68, ...).
-     */
-    private static final double DAC_STEP = 100.0 / 16;
+    private static final int JUMP_LIMIT = StepModel.RESET_JUMP;
+    /** Batches per restore. A good one needs 1-3 (probe, bulk, correction). */
+    private static final int MAX_BATCHES = 8;
+    /** Amplifier resets (jumps back up) tolerated within one restore. */
+    private static final int MAX_RESETS = 1;
     /**
      * Gap between volume-down presses. Each is a CEC <User Control Pressed>/<Release>;
      * the DAC applies every press but its <Report Audio Status> lags 2-3 presses behind.
@@ -119,6 +119,17 @@ public class VolumeGuardService extends Service {
     /** False until the first start command of this process. */
     private boolean started;
 
+    /** Step calibration for the amplifier link {@link #modelKey}. */
+    private StepModel model = new StepModel();
+    private String modelKey;
+    /** Reading when the current batch was planned, and presses sent in it so far. */
+    private int batchBefore;
+    private int batchPresses;
+    /** Per restore: presses sent, batches planned, amplifier resets seen. */
+    private int restorePresses;
+    private int batches;
+    private int resets;
+
     static void start(Context context) {
         ContextCompat.startForegroundService(context, new Intent(context, VolumeGuardService.class));
     }
@@ -144,8 +155,11 @@ public class VolumeGuardService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForegroundCompat();
+        AudioDeviceInfo arc = ArcRoute.current(audio);
+        if (arc != null) useModelFor(arc);
         EventLog.i("service start; saved=" + saved() + " current=" + current()
-                + " interactive=" + power.isInteractive() + " arc=" + routeIsArc());
+                + " interactive=" + power.isInteractive() + " route=" + ArcRoute.describe(arc)
+                + (store.pausedReason() != null ? " restore PAUSED: " + store.pausedReason() : ""));
         // Say "Restoring" only for the start that follows a boot (BootReceiver, accessibility
         // bind, or a manual launch while the Hisense boot block held us off). Opening the app
         // later still runs a silent restore.
@@ -197,8 +211,11 @@ public class VolumeGuardService extends Service {
     private final AudioDeviceCallback deviceCallback = new AudioDeviceCallback() {
         @Override
         public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
-            if (!containsArc(added)) return;
-            EventLog.d("ARC added; current=" + current() + " interactive=" + power.isInteractive());
+            AudioDeviceInfo arc = ArcRoute.find(added);
+            if (arc == null) return;
+            EventLog.d("ARC added: " + ArcRoute.describe(arc) + "; current=" + current()
+                    + " interactive=" + power.isInteractive());
+            useModelFor(arc);
             lastArcAddedAt = SystemClock.elapsedRealtime();
             awaitingArcAdd = false;
             if (power.isInteractive()) startRestore("ARC added", false);
@@ -206,9 +223,10 @@ public class VolumeGuardService extends Service {
 
         @Override
         public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
-            if (containsArc(removed)) EventLog.d("ARC removed; state=" + state);
+            if (ArcRoute.find(removed) == null) return;
+            EventLog.d("ARC removed; state=" + state);
             // Route flaps during reconnect; only arm if we were tracking.
-            if (containsArc(removed) && state == State.TRACKING) setState(State.ARMED, "ARC removed");
+            if (state == State.TRACKING) setState(State.ARMED, "ARC removed");
         }
     };
 
@@ -233,6 +251,15 @@ public class VolumeGuardService extends Service {
                     store.setSaved(now);
                     EventLog.i("learned volume " + now);
                 }
+                // The user's own presses give a reference step for checking our restores.
+                AudioDeviceInfo arc = ArcRoute.current(audio);
+                if (prev >= 0 && arc != null) {
+                    useModelFor(arc);
+                    if (model.learnUser(now - prev)) {
+                        store.saveModel(modelKey, model);
+                        EventLog.i("smallest user step now " + model.minUserDelta);
+                    }
+                }
                 osd.show(now, max());
                 break;
         }
@@ -246,7 +273,9 @@ public class VolumeGuardService extends Service {
     // --- restore loop -------------------------------------------------------------------
 
     private void startRestore(String why, boolean announce) {
-        if (announce) showRestoring();
+        // While paused, the loop still runs (to wait out the wake-up readings before
+        // tracking) but never presses, so don't claim to be restoring.
+        if (announce && store.pausedReason() == null) showRestoring();
         if (state == State.RESTORING) {
             // Screen-on, ARC-added (repeats on every ~100 ms route drop) and jump triggers
             // overlap. Restarting would discard the count of presses still in flight and
@@ -259,6 +288,10 @@ public class VolumeGuardService extends Service {
         restoreDeadlineExtendedAt = restoreStartedAt;
         stableSince = 0;
         pendingSteps = 0;
+        batchPresses = 0;
+        restorePresses = 0;
+        batches = 0;
+        resets = 0;
         setState(State.RESTORING, why);
         handler.removeCallbacks(restoreLoop);
         handler.post(restoreLoop);
@@ -276,8 +309,8 @@ public class VolumeGuardService extends Service {
     private void restoreTick() {
         long now = SystemClock.elapsedRealtime();
         if (now - restoreDeadlineExtendedAt > RESTORE_MAX_MS) {
-            setState(routeIsArc() ? State.TRACKING : State.ARMED, "restore timeout");
-            endRestoringDisplay();
+            // Normal if the amplifier is off. Suspicious only if we pressed without settling.
+            stopRestore("timeout after " + restorePresses + " press(es)", restorePresses > 0);
             return;
         }
         // Track when the reading last moved, on every tick, so the stability checks below
@@ -287,7 +320,8 @@ public class VolumeGuardService extends Service {
             lastSeenVolume = current;
             lastSeenVolumeChangeAt = now;
         }
-        if (!routeIsArc()) {
+        AudioDeviceInfo arc = ArcRoute.current(audio);
+        if (arc == null) {
             // The ARC route drops for ~100 ms during reconnect. Pause, but keep the
             // remaining presses: a volume key on the speaker route would not reach the DAC.
             stableSince = 0;
@@ -305,6 +339,8 @@ public class VolumeGuardService extends Service {
             if (now - lastWriteAt < STEP_INTERVAL_MS) return;
             lastWriteAt = now;
             pendingSteps--;
+            batchPresses++;
+            restorePresses++;
             EventLog.d("press down at " + current + "; " + pendingSteps + " left");
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0);
             stableSince = 0;
@@ -321,20 +357,97 @@ public class VolumeGuardService extends Service {
             return;
         }
 
+        if (batchPresses > 0 && !checkBatch(current)) return;
+
         int target = saved();
-        if (current > target) {
-            // Round up so we land at or just below the target, never above it.
-            pendingSteps = Math.max(1, (int) Math.ceil((current - target - 1) / DAC_STEP));
-            EventLog.i("restoring " + current + " -> " + target + ": " + pendingSteps + " step(s) down");
+        if (current > target && store.pausedReason() == null) {
+            useModelFor(arc);
+            if (++batches > MAX_BATCHES) {
+                stopRestore("still above target after " + MAX_BATCHES + " batches", true);
+                return;
+            }
+            int left = model.budget(max(), resets) - restorePresses;
+            if (left <= 0) {
+                stopRestore("press budget used up (" + restorePresses + ")", true);
+                return;
+            }
+            // Lands at or just below the target, never above it. Unknown amp: one probe press.
+            pendingSteps = Math.min(model.plan(current, target), left);
+            batchBefore = current;
+            batchPresses = 0;
+            EventLog.i("restoring " + current + " -> " + target + ": " + pendingSteps
+                    + " step(s) down (" + model + ")");
             stableSince = 0;
             return;
         }
         if (stableSince == 0) {
             stableSince = now;
         } else if (now - stableSince >= RESTORE_STABLE_MS) {
+            store.clearStrikes();
             setState(State.TRACKING, "restore settled at " + current);
             endRestoringDisplay();
         }
+    }
+
+    /**
+     * Judges the batch that just settled at {@code current}. Learns from a good one. Returns
+     * false if the restore was stopped.
+     */
+    private boolean checkBatch(int current) {
+        int presses = batchPresses;
+        batchPresses = 0;
+        StepModel.Result r = model.check(batchBefore, current, presses);
+        EventLog.i("batch: " + presses + " press(es) moved " + batchBefore + " -> " + current + ": " + r);
+        switch (r) {
+            case OK:
+                model.learn(batchBefore - current, presses);
+                store.saveModel(modelKey, model);
+                return true;
+            case AT_FLOOR:
+            case TOO_LARGE:
+                return true; // re-plan from the new reading, don't learn
+            case RESET:
+                if (++resets > MAX_RESETS) {
+                    stopRestore("amplifier reset more than " + MAX_RESETS + " time(s)", false);
+                    return false;
+                }
+                return true;
+            case ROSE:
+                stopRestore("level rose during restore; someone else is adjusting", false);
+                return false;
+            default: // NO_EFFECT, TOO_SMALL
+                stopRestore("presses didn't move the level as expected (" + r
+                        + "); the TV may not report the amplifier's real volume", r.suspicious());
+                return false;
+        }
+    }
+
+    /**
+     * Ends a restore early. {@code suspicious} stops count towards pausing automatic restore:
+     * never keep pressing blindly on a setup that doesn't behave like the ones we tested.
+     */
+    private void stopRestore(String why, boolean suspicious) {
+        pendingSteps = 0;
+        batchPresses = 0;
+        EventLog.w("restore stopped: " + why);
+        if (suspicious && store.addStrike(why)) {
+            EventLog.w("automatic restore PAUSED after " + VolumeStore.MAX_STRIKES
+                    + " suspicious stops in a row; resume it in the app");
+        }
+        setState(routeIsArc() ? State.TRACKING : State.ARMED, "restore stopped");
+        endRestoringDisplay();
+    }
+
+    /** Switches calibration to the given amplifier link, loading it if it changed. */
+    private void useModelFor(AudioDeviceInfo arc) {
+        String key = ArcRoute.key(arc);
+        if (key.equals(modelKey)) return;
+        modelKey = key;
+        model = store.loadModel(key);
+        String route = ArcRoute.describe(arc);
+        store.setLastRoute(route);
+        EventLog.i("route " + route + (ArcRoute.isEarc(arc) ? " (eARC: untested)" : "")
+                + "; " + model);
     }
 
     private void showRestoring() {
@@ -376,21 +489,7 @@ public class VolumeGuardService extends Service {
     }
 
     private boolean routeIsArc() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            AudioAttributes media = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA).build();
-            List<AudioDeviceInfo> devs = audio.getAudioDevicesForAttributes(media);
-            return containsArc(devs.toArray(new AudioDeviceInfo[0]));
-        }
-        return containsArc(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS));
-    }
-
-    private static boolean containsArc(AudioDeviceInfo[] devices) {
-        for (AudioDeviceInfo d : devices) {
-            int t = d.getType();
-            if (t == AudioDeviceInfo.TYPE_HDMI_ARC || t == TYPE_HDMI_EARC) return true;
-        }
-        return false;
+        return ArcRoute.current(audio) != null;
     }
 
     private void startForegroundCompat() {
