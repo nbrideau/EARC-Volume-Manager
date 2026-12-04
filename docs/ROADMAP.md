@@ -99,8 +99,10 @@ Restructured, nothing deleted. The research docs are useful to contributors with
 - [x] `.github/ISSUE_TEMPLATE/`: "Device report" and "Bug" issue forms. The app's QR code
       now opens the device report form with the `diagnostics` field prefilled
       (`?template=device-report.yml&diagnostics=…`).
-- [ ] Check the QR prefill on github.com once the repo is public (issue forms only appear
-      on the default branch).
+- [x] Check the QR prefill on github.com: works (2026-12-04, signed in while the repo is
+      still private; a private repo shows 404 to everyone else). The QR fills `tv` and
+      `diagnostics`; the amplifier is typed in. Test report: issue #1.
+- [ ] After launch: scan once signed out to confirm the public form opens.
 - [x] Look: "inoffensive and unobtrusive" (see "App look" in [DESIGN.md](research/DESIGN.md)).
       Original grey "ARC + level meter" launcher icon, TV banner and status-bar icon; an
       always-dark slate theme with card rows, muted Material status icons and a light-grey

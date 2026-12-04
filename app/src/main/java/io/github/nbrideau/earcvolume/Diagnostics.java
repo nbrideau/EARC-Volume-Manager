@@ -110,6 +110,8 @@ final class Diagnostics {
             return String.format(Locale.US, "absolute volume (amp reports its level, %.1f per press)", m.step);
         }
         if (m != null && m.known()) return "absolute volume or full volume (1 per press: can't tell)";
+        // Test passed but the step was forgotten since (Re-measure, or a new amp link).
+        if ("OK".equals(test)) return "probably absolute volume: Test restore passed, step reset since; re-measured on the next restore";
         return "unknown: run Test restore";
     }
 
