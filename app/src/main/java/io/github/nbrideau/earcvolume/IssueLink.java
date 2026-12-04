@@ -8,12 +8,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Builds a "new GitHub issue" link with the diagnostics filled in, short enough for a QR code
- * a phone can scan across the room. The TV sends nothing: the user scans it, reads the issue
+ * Builds a "new device report" link with the diagnostics filled in, short enough for a QR
+ * code a phone can scan across the room. It opens the issue form
+ * {@code .github/ISSUE_TEMPLATE/device-report.yml}; GitHub prefills a form field from the
+ * query parameter named after its id ({@link #FIELD}). The TV sends nothing: the user scans it, reads the issue
  * on their phone, and decides whether to submit. No Android dependencies (unit-tested).
  */
 final class IssueLink {
     static final String NEW_ISSUE = "https://github.com/nbrideau/EARC-Volume-Manager/issues/new";
+    static final String TEMPLATE = "device-report.yml";
+    /** The form's diagnostics textarea id. Rendered as a code block, so no fences needed. */
+    static final String FIELD = "diagnostics";
     /** Longest link we put in a QR code. ~1800 bytes is a version 30-ish code, fine on a TV screen. */
     static final int MAX_URL = 1800;
 
@@ -52,19 +57,17 @@ final class IssueLink {
     }
 
     static String body(String report, List<String> events) {
-        StringBuilder b = new StringBuilder()
-                .append("**Did it work?** (yes / no / partly: what happened, what amplifier)\n\n")
-                .append("### Diagnostics\n```\n").append(report.trim()).append("\n```\n");
+        StringBuilder b = new StringBuilder(report.trim()).append('\n');
         if (!events.isEmpty()) {
-            b.append("### Recent events\n```\n");
+            b.append("\nRecent events:\n");
             for (String e : events) b.append(e).append('\n');
-            b.append("```\n");
         }
         return b.toString();
     }
 
     private static String url(String title, String body) {
-        return NEW_ISSUE + "?title=" + enc(title) + "&body=" + enc(body);
+        return NEW_ISSUE + "?template=" + TEMPLATE + "&title=" + enc(title)
+                + "&" + FIELD + "=" + enc(body);
     }
 
     private static String enc(String s) {

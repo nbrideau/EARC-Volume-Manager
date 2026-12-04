@@ -1,0 +1,59 @@
+name: Device report
+description: Tell us whether the app works on your TV and amplifier, good or bad.
+title: "Device report: "
+labels: ["device report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Every report, working or not, becomes a row in
+        [COMPATIBILITY.md](https://github.com/nbrideau/EARC-Volume-Manager/blob/main/docs/COMPATIBILITY.md).
+        Easiest way: in the app open **Diagnostics and report your TV** and scan the QR code
+        with your phone. That fills in the diagnostics below.
+  - type: input
+    id: tv
+    attributes:
+      label: TV
+      description: Brand and model, as on the sticker or in Settings > About.
+      placeholder: Hisense 55U8N
+    validations:
+      required: true
+  - type: input
+    id: amp
+    attributes:
+      label: Amplifier, soundbar or DAC
+      placeholder: SMSL PS100
+    validations:
+      required: true
+  - type: dropdown
+    id: link
+    attributes:
+      label: Connection
+      options:
+        - HDMI ARC
+        - HDMI eARC
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Does it work?
+      options:
+        - "Yes: the volume comes back to my level after the TV wakes"
+        - Partly (please explain below)
+        - "No: Test restore failed"
+        - "No: something else (please explain below)"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+      description: Anything odd? How long did restoring take? Did the app start late after a reboot?
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Filled in by the app's QR code. Otherwise copy it from the Diagnostics screen. Read it before submitting.
+      render: text

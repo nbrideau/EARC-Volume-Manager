@@ -30,10 +30,11 @@ public class IssueLinkTest {
         }
         String url = IssueLink.build("Device report", "App: 0.1.0\n", events, IssueLink.MAX_URL);
         assertTrue(url.length() <= IssueLink.MAX_URL);
-        assertTrue(url.startsWith(IssueLink.NEW_ISSUE + "?title=Device+report&body="));
-        String body = URLDecoder.decode(url.substring(url.indexOf("&body=") + 6), "UTF-8");
+        assertTrue(url.startsWith(IssueLink.NEW_ISSUE
+                + "?template=device-report.yml&title=Device+report&diagnostics="));
+        String body = URLDecoder.decode(url.substring(url.indexOf("&diagnostics=") + 13), "UTF-8");
         assertTrue(body.contains("App: 0.1.0"));
-        assertTrue(body.contains("event number 499\n```"));
+        assertTrue(body.endsWith("event number 499\n"));
         assertFalse(body.contains("event number 0\n"));
     }
 
@@ -41,7 +42,7 @@ public class IssueLinkTest {
     public void dropsDebugLinesAndWorksWithNoEvents() throws Exception {
         String url = IssueLink.build("t", "r", Arrays.asList(
                 "2026-12-04 10:00:00.000 up=1.0 D noisy"), IssueLink.MAX_URL);
-        String body = URLDecoder.decode(url.substring(url.indexOf("&body=") + 6), "UTF-8");
+        String body = URLDecoder.decode(url.substring(url.indexOf("&diagnostics=") + 13), "UTF-8");
         assertFalse(body.contains("noisy"));
         assertFalse(body.contains("Recent events"));
     }

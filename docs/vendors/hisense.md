@@ -16,7 +16,7 @@ adb shell setprop persist.vt.hi_intercept_proc 0
 The setting survives reboots. To undo it, set it back to `1`. Side effect: all
 third-party apps may start in the background during boot again, as on stock Android.
 
-Background: [DESIGN.md](../DESIGN.md), "Hisense boot-start block", and TEST_PLAN U7/U11.
+Background: [DESIGN.md](../research/DESIGN.md), "Hisense boot-start block", and TEST_PLAN U7/U11.
 
 ## Tested
 

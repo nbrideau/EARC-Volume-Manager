@@ -1,15 +1,19 @@
 # Test plan for unknowns
 
-The design in [DESIGN.md](DESIGN.md) depends on facts about this specific TV that we
-don't know yet. Each unknown below has an experiment, the expected observations, and
-what each outcome means for the design.
+> Lab notebook from the first TV (Hisense, Android 14, SMSL PS100 over ARC). Kept because
+> the same experiments answer the same questions on other TVs: see
+> [CONTRIBUTING.md](../../CONTRIBUTING.md) for running them on yours.
+
+The design in [DESIGN.md](DESIGN.md) depended on facts about the TV that weren't known at
+the start. Each unknown below has an experiment, the expected observations, and what each
+outcome means for the design. The results log at the end records what was found.
 
 > **Hearing safety for every test:** before each experiment, turn the **amplifier's own
 > volume knob down** (or select a different input on the amp / disconnect speakers) so
 > that a jump to 100 % is harmless. Use the amp's display, not your ears, to observe
 > levels wherever possible. Tests never script volume *increases*.
 
-Legend: 👤 = needs you (physical observation or remote control), 🤖 = I can run over ADB.
+Legend: 👤 = needs a person (physical observation or the remote), 🤖 = can be run over ADB.
 
 ---
 
@@ -29,9 +33,9 @@ scripts/probe.sh <tv-ip>:<port> baseline
 `dumpsys hdmi_control`, `settings list {system,global,secure}` filtered for
 volume/hdmi/cec/arc, and audio device ports into `probe-out/<label>-<timestamp>/`.
 
-**👤 Also tell me:** TV brand/model, amplifier brand/model, and whether the amp is
+**👤 Also record:** TV brand/model, amplifier brand/model, and whether the amp is
 connected to the TV's eARC port directly. Also whether "Sound output" in TV settings shows
-eARC/ARC/"Audio system", and the CEC/"HDMI control" settings as you see them.
+eARC/ARC/"Audio system", and the CEC/"HDMI control" settings as shown.
 
 ---
 
@@ -42,8 +46,8 @@ Is it the TV's on-screen slider, the amp's display, or just perceived loudness?
 
 - **Test:** With eARC active, press TV remote Vol−. Watch both the TV screen and the
   amp's display. Then power-cycle the TV (standby → on) and record what each shows.
-- **Feedback needed:** what changes on the amp display when you press the TV remote
-  volume keys? Does the amp's number change after TV wake?
+- **Record:** what changes on the amp display when the TV remote's volume keys are
+  pressed? Does the amp's number change after TV wake?
 - **Decides:** H1/H3 (the TV index matters) vs H2 (only the amp level matters).
 
 ### U2 — What output device and volume behaviour is eARC? 🤖
@@ -118,8 +122,8 @@ Candidates, ranked best first:
   at a low amp setting.
 
 ### U10 — What does the amp expose? 👤 → 🤖
-- **Needed only if H2.** Tell me the amp model. I'll check for an IP control API
-  (and port scan it on the LAN with your OK) or an IR code set.
+- **Needed only if H2.** Look up the amp model for an IP control API (or scan its ports
+  on the LAN, with the owner's OK) or an IR code set.
 
 ---
 
@@ -181,8 +185,8 @@ Candidate causes:
 
 
 Make sure nothing is playing, and switch the speakers off or mute at the amp. Note the amp
-level (currently 62). Put the TV in standby with the remote, wait 1 min, wake it, then tell me.
-I'll read the CEC history to see the order of events:
+level (it was 62). Put the TV in standby with the remote, wait 1 min, wake it, then read
+the CEC history (`dumpsys hdmi_control`) to see the order of events:
 - `<Set Audio Volume Level> 0x7F` **followed by** a report of `0x64` → the amp misreads
   the AVB probe. Fix on the TV side (avoid AVB) or in the amp firmware.
 - A report of `0x64` with no TV command before it → the amp's **power-on volume** setting.

@@ -49,7 +49,7 @@ calibration).
 ## Each release
 
 1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
-2. Re-run the wake and power-cycle tests (TEST_PLAN U6/U7/U9) on that build.
+2. Re-run the wake and power-cycle tests ([TEST_PLAN](research/TEST_PLAN.md) U6/U7/U9) on that build.
 3. Commit, then tag and push:
 
    ```sh

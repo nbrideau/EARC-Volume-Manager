@@ -1,0 +1,21 @@
+name: Bug
+description: Something the app does wrong, on a TV where it otherwise works.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: when
+    attributes:
+      label: When
+      description: Roughly when it happened (time of day helps match the event log), and what you did just before.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Scan the QR code on the app's Diagnostics screen, or copy the screen's text.
+      render: text

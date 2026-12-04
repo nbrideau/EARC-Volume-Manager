@@ -9,7 +9,7 @@ reports from them.
 | Decision | Choice | Date |
 |---|---|---|
 | License | MIT ([LICENSE](../LICENSE)) | 2026-12-04 |
-| Scope at launch | **Narrow:** TVs that treat ARC/eARC as an *absolute volume* device (Android 14+ AVB, H3 in [DESIGN.md](DESIGN.md)). On other TVs, detect them and say "unsupported". Don't try to support full-volume (H2) TVs. | 2026-12-04 |
+| Scope at launch | **Narrow:** TVs that treat ARC/eARC as an *absolute volume* device (Android 14+ AVB, H3 in [DESIGN.md](research/DESIGN.md)). On other TVs, detect them and say "unsupported". Don't try to support full-volume (H2) TVs. | 2026-12-04 |
 | Persistent event log | Built now for our own testing (`EventLog`, `scripts/pull-events.sh`). Reuse it later for public diagnostics. | 2026-12-04 |
 | Distribution | GitHub Releases (signed APK) first. Obtainium-friendly. F-Droid maybe later. Not Play Store for now (review of `specialUse` FGS + accessibility service). | proposed |
 
@@ -19,7 +19,7 @@ reports from them.
       Pull it with `scripts/pull-events.sh <serial>`.
 - [ ] Keep a feedback list: one line per annoyance, with the time, so it can be matched to the event log.
 - [ ] Collect several nights of data. Look for:
-  - overnight maintenance wakes (like the 03:27 one in the TEST_PLAN log): does the
+  - overnight maintenance wakes (like the 03:27 one in the research/TEST_PLAN log): does the
     restore run with the screen off, or not at all?
   - process deaths or restarts over multi-day uptime (`process start` / `service destroyed` lines)
   - restores that "succeed" at the wrong level, wasted or lost presses
@@ -81,23 +81,24 @@ Watch the `batch:` lines in the event log. The first restore after install probe
 
 ## Phase 3: Public docs
 
-Restructure, don't delete. The research docs are useful to contributors with other TVs.
+Restructured, nothing deleted. The research docs are useful to contributors with other TVs.
 
-```
-README.md                 rewritten: the problem in 3 lines, who it's for, safety promises,
-                          install, setup, limitations, "report your TV"
-docs/HOW_IT_WORKS.md      distilled from DESIGN.md (H1–H3 in plain words)
-docs/COMPATIBILITY.md     TV / Android / amp / ARC|eARC / result / reporter
-docs/vendors/hisense.md   boot block + setprop workaround
-docs/research/            DESIGN.md + TEST_PLAN.md as the lab notebook (drop the
-                          "tell me" voice)
-CONTRIBUTING.md           how to run probe.sh and pull-events.sh, how to file a device report
-.github/ISSUE_TEMPLATE/   "Device report" (works / doesn't), "Bug"
-```
-
-README tone: *"Does your TV blast your amp at full volume when it wakes up?"* Say plainly
-that the cause is often hardware. If the DAC is powered from a TV USB port that turns off
-in standby, try a separate USB power supply first.
+- [x] `README.md` rewritten: the problem, "is it your hardware?" (USB power), who it's for,
+      safety promises, install, setup, limitations, report your TV.
+- [x] `docs/HOW_IT_WORKS.md`: the three volume behaviours in plain words (H1–H3), what
+      the app does, safety promises, boot start.
+- [x] `docs/COMPATIBILITY.md`: TV / Android / amp / link / step / result / notes / reporter.
+- [x] `docs/vendors/hisense.md`: boot block + setprop workaround (from Phase 1).
+- [x] `docs/research/`: DESIGN.md and TEST_PLAN.md as the lab notebook. The "tell me"
+      voice is gone, and the DESIGN architecture and safety rules now match the code (it
+      still described `setStreamVolume`).
+- [x] `CONTRIBUTING.md`: device reports, `probe.sh`, `pull-events.sh` (incl. release
+      builds), vendor pages, code layout, safety rules for changes.
+- [x] `.github/ISSUE_TEMPLATE/`: "Device report" and "Bug" issue forms. The app's QR code
+      now opens the device report form with the `diagnostics` field prefilled
+      (`?template=device-report.yml&diagnostics=…`).
+- [ ] Check the QR prefill on github.com once the repo is public (issue forms only appear
+      on the default branch).
 
 ## Phase 4: Launch
 

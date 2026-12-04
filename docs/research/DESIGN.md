@@ -1,5 +1,8 @@
 # Design
 
+> Lab notebook: how the app came to be, written while investigating one Hisense TV and an
+> SMSL PS100 DAC. For the short version, read [HOW_IT_WORKS.md](../HOW_IT_WORKS.md).
+
 ## Problem
 
 The TV is connected to a stereo amplifier (150 W/channel) over HDMI eARC.
@@ -25,8 +28,8 @@ Non-goals: controlling sources other than eARC, multi-room, phone remote apps.
 
 ## How Android TV handles eARC volume (background)
 
-The design depends on which of these behaviours this TV uses. That is unknown until
-we test it (see [TEST_PLAN.md](TEST_PLAN.md)).
+The design depends on which of these behaviours the TV uses. [TEST_PLAN.md](TEST_PLAN.md)
+records how that was worked out for the first TV.
 
 On AOSP, `HDMI_ARC` (`0x40000`) and `HDMI_EARC` (`0x40001`) are in
 `AudioService.mFullVolumeDevices` by default. A *full-volume* device always gets a
@@ -58,38 +61,50 @@ So "100 %" could mean any of these:
 > supply for the DAC should fix the everyday case without software. The app is still
 > useful for full power cycles and power cuts (DAC cold-boots to 100), and for the on-screen display.
 
-## Architecture (assuming H1 or H3; revisit after testing)
+## Architecture (as built, H3)
 
 ```
 ┌──────────────────────── EARC Volume Manager (APK) ───────────────────────┐
 │                                                                          │
-│  BootReceiver ──(BOOT_COMPLETED / LOCKED_BOOT / MY_PACKAGE_REPLACED)──┐  │
+│  BootReceiver ──(LOCKED_BOOT / BOOT_COMPLETED / MY_PACKAGE_REPLACED)──┐  │
+│  VolumeKeyService (accessibility, optional) ──────────────────────────┤  │
 │                                                                       ▼  │
 │  VolumeGuardService  (foreground service, type=specialUse)               │
-│   ├─ AudioDeviceCallback   → eARC/ARC output added/removed               │
-│   ├─ Receiver: SCREEN_ON / SCREEN_OFF / (vendor standby intents?)        │
-│   ├─ Volume observer       → VOLUME_CHANGED_ACTION and/or                │
-│   │                          ContentObserver(Settings.System volume_*)   │
-│   ├─ VolumeStore           → SharedPreferences (device-protected storage)│
-│   ├─ Restorer              → setStreamVolume(STREAM_MUSIC, saved, 0)     │
-│   │                          with settle delay + verify + retry          │
-│   └─ OsdController         → TYPE_APPLICATION_OVERLAY bar (fallback:     │
-│                              Toast)                                      │
+│   ├─ AudioDeviceCallback   → ARC/eARC output added/removed (ArcRoute)    │
+│   ├─ Receiver              → SCREEN_ON / SCREEN_OFF / VOLUME_CHANGED     │
+│   ├─ VolumeStore           → saved level, step calibration, restore      │
+│   │                          health (device-protected storage)           │
+│   ├─ Restore loop          → adjustStreamVolume(ADJUST_LOWER) presses in │
+│   │                          batches, each judged by StepModel.check     │
+│   ├─ Test restore          → one press, judged the same way              │
+│   ├─ VolumeOsd             → accessibility/app overlay, or toast         │
+│   └─ dump()                → diagnostics + event log for dumpsys         │
 │                                                                          │
-│  MainActivity  → status, saved level, ceiling, test buttons              │
+│  MainActivity        → setup checklist                                   │
+│  DiagnosticsActivity → report, event log, "report your TV" QR code       │
+│  EventLog            → persistent log, survives reboots and crashes      │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
+States: `TRACKING` (screen on: user changes are learned and shown), `ARMED` (screen off
+or ARC gone: changes ignored), `RESTORING`, `TESTING`.
+
 ### Event flow
 
-1. **Trigger:** eARC output appears, the screen turns on, or the service starts after boot.
-2. **Settle:** wait for the TV's own reset to finish. Delay and number of retries come from testing (U6).
-3. **Restore:** if `current > saved`, set `saved`. If `current <= saved`, do nothing (G2).
-4. **Verify:** re-read after ~500 ms. If the TV overwrote us, retry with back-off, a few times.
-5. **Track:** any user-driven change (not during the restore window) updates `saved`.
-   That includes changes to a *lower* level, so we learn the user's preference.
-   Clamp to the ceiling (G4).
-6. **Display:** see *On-screen display* below.
+1. **Trigger:** the ARC/eARC output appears, the screen turns on, or the service starts
+   after boot. Triggers during a restore only extend its deadline (restarting it lost
+   track of presses in flight, TEST_PLAN 3rd wake test).
+2. **Wait for real readings:** right after wake the TV keeps ARC in *full volume*
+   behaviour and reads a fake 100. Nothing is read or pressed until ARC has been back
+   for 1.5 s (8 s fallback after screen-on), and a reading must hold for 1 s.
+3. **Restore:** if `current > saved`, plan enough volume-down presses to land at or just
+   below `saved`, send them 400 ms apart, then wait until the reading has been unchanged
+   for 2.5 s (the PS100's reports lag 2–3 presses). Check the batch, re-plan, repeat.
+   If `current <= saved`, do nothing (G2).
+4. **Settle:** the level must stay at or below `saved` for 3 s, then back to `TRACKING`.
+5. **Track:** any change while `TRACKING` updates `saved`, including lower levels, so the
+   app learns the user's preference. A jump of more than 30 means the amp reset, and
+   starts a restore.
 
 ### On-screen display
 
@@ -123,14 +138,15 @@ passes through to reach it:
   restore without counting as a strike.
 - **Hard caps per restore:** a press budget (`ceil(max / step) + 2` per amp reset, one
   reset allowed) and 8 batches.
-- If the stored value is missing or corrupt, fall back to a conservative default
-  (for example 10 % of max), never to max.
+- **Never `setStreamVolume`.** On this TV it becomes `<Set Audio Volume Level>`, which the
+  PS100 ACKs but ignores, leaving the TV's index out of sync with the real level (U4b).
+  Only relative volume-down presses.
+- If the stored value is missing or corrupt, fall back to a conservative default (20),
+  never to max.
 - Persist to **device-protected storage** so the value is readable before the user
   unlocks (direct boot), which is the earliest restore point.
-- Ignore volume events caused by our own `setStreamVolume` (restore window flag),
-  or we'd learn our own writes.
-- While the restore window is active, a burst of TV-initiated jumps to max is
-  treated as "the TV resetting", not "the user chose max".
+- Volume changes outside `TRACKING` are never learned, so the app doesn't learn its own
+  presses or the TV's wake-up readings.
 
 ## Permissions
 
@@ -299,4 +315,7 @@ If testing shows the TV can't set an absolute eARC level (H2):
 
 ## Open questions
 
-Tracked as unknowns **U1–U10** in [TEST_PLAN.md](TEST_PLAN.md).
+The unknowns for the first TV (U1–U11) are answered in [TEST_PLAN.md](TEST_PLAN.md).
+Open for other setups: eARC links, full-volume TVs (detected and refused, not
+supported), amps with other step sizes (calibrated, untested), other vendors' boot
+blocks. Reports go in [COMPATIBILITY.md](../COMPATIBILITY.md).

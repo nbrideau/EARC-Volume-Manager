@@ -37,7 +37,7 @@ import androidx.core.content.ContextCompat;
  * restore. Each restore also has a press budget and a batch cap. Two suspicious stops in a
  * row pause automatic restore until the user resumes it in the app ({@link VolumeStore}).
  *
- * Background: see docs/DESIGN.md and the TEST_PLAN results log. On the Hisense/PS100 setup
+ * Background: see docs/research/DESIGN.md and the TEST_PLAN results log. On the Hisense/PS100 setup
  * the DAC loses power in standby and reports 100 ~1 s after hotplug; the ARC route
  * flaps for ~5 s afterwards.
  */
