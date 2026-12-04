@@ -24,6 +24,7 @@ HDMI-CEC to the amp) is still unknown, and that decides the implementation.
 
 - [docs/DESIGN.md](docs/DESIGN.md): goals, architecture, safety rules, fallbacks
 - [docs/TEST_PLAN.md](docs/TEST_PLAN.md): unknowns, experiments, results log
+- [docs/ROADMAP.md](docs/ROADMAP.md): plan for a public release
 - `scripts/probe.sh`: read-only ADB snapshot of the TV's audio/CEC state
 
 ## Build
@@ -35,9 +36,20 @@ adb shell setprop persist.log.tag.EarcVolume V   # this TV only logs errors by d
 adb logcat -s EarcVolume
 ```
 
+The app also keeps a persistent event log (boots, wakes, restores, presses, crashes) in
+device-protected storage, rotated at 1 MB. Pull it from a debug build with:
+
+```sh
+scripts/pull-events.sh <adb-serial>      # writes probe-out/events-<timestamp>/all.log
+```
+
 ## Probe a TV
 
 ```sh
 adb connect <tv-ip>:<port>          # Wireless debugging port shown on the TV
 scripts/probe.sh <tv-ip>:<port> baseline
 ```
+
+## License
+
+[MIT](LICENSE)

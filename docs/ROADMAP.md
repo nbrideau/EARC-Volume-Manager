@@ -1,0 +1,95 @@
+# Roadmap: from personal fix to public release
+
+The app works on one setup (Hisense Google TV, Android 14, SMSL PS100 over ARC). This is
+the plan for making it safe and usable on other people's setups, and for collecting
+reports from them.
+
+## Decisions
+
+| Decision | Choice | Date |
+|---|---|---|
+| License | MIT ([LICENSE](../LICENSE)) | 2026-12-04 |
+| Scope at launch | **Narrow:** TVs that treat ARC/eARC as an *absolute volume* device (Android 14+ AVB, H3 in [DESIGN.md](DESIGN.md)). On other TVs, detect them and say "unsupported". Don't try to support full-volume (H2) TVs. | 2026-12-04 |
+| Persistent event log | Built now for our own testing (`EventLog`, `scripts/pull-events.sh`). Reuse it later for public diagnostics. | 2026-12-04 |
+| Distribution | GitHub Releases (signed APK) first. Obtainium-friendly. F-Droid maybe later. Not Play Store for now (review of `specialUse` FGS + accessibility service). | proposed |
+
+## Phase 0: Live with it (now → a few days)
+
+- [x] Persistent event log in device-protected storage, rotated at 1 MB, including crashes.
+      Pull it with `scripts/pull-events.sh <serial>`.
+- [ ] Keep a feedback list: one line per annoyance, with the time, so it can be matched to the event log.
+- [ ] Collect several nights of data. Look for:
+  - overnight maintenance wakes (like the 03:27 one in the TEST_PLAN log): does the
+    restore run with the screen off, or not at all?
+  - process deaths or restarts over multi-day uptime (`process start` / `service destroyed` lines)
+  - restores that "succeed" at the wrong level, wasted or lost presses
+- [ ] Turn the feedback into issues or items below.
+
+## Phase 1: Safe on hardware we haven't seen (release blockers)
+
+The code assumes this exact setup in places. On other setups, these would misbehave:
+
+| Assumption | Risk elsewhere | Fix |
+|---|---|---|
+| `DAC_STEP = 100/16` (PS100) | An amp with 50/100 steps gets too few presses per batch; the restore crawls or times out | Calibrate: measure the reported change per press, store it per device |
+| The TV uses absolute volume | A full-volume TV reads a fake 100 forever; the app could press volume-down for 60 s and take the amp to 0 | Detect "presses don't move the index, or move it by 1" → stop, report unsupported, never retry blindly |
+| Link is ARC | eARC is untested | Log the route type. Mark it "untested" in the compatibility table |
+| Hisense boot block | Other vendors have their own background-start killers | Detect a late start after boot (uptime at `process start`), show it in the app, link a per-vendor page |
+
+Safety guarantees to state publicly and test:
+
+- It only ever lowers the volume. It never uses `setStreamVolume`.
+- There's a hard cap on presses per restore.
+- It bails out on anything unexpected.
+- It has no `INTERNET` permission.
+
+## Phase 2: Usable without adb knowledge
+
+- [ ] Setup screen with live checks: overlay or accessibility service, battery
+      whitelist, vendor boot-block status, saved level.
+- [ ] **"Test restore" button:** a 1–2 press step down that confirms the reported level
+      moved. This doubles as the compatibility check.
+- [ ] Diagnostics screen: device, Android version, route type, volume-behaviour guess,
+      measured step size, last N events from the event log. Show it as a **QR code that
+      opens a prefilled GitHub issue**, so users can report from the couch with no adb and no network permission.
+- [ ] A way to read the event log in release builds (`run-as` only works on debug builds),
+      e.g. through the diagnostics screen.
+- [ ] Release signing key (backed up, never committed), `versionCode` bumps, GitHub Actions
+      to build a signed APK on each tag.
+
+## Phase 3: Public docs
+
+Restructure, don't delete. The research docs are useful to contributors with other TVs.
+
+```
+README.md                 rewritten: the problem in 3 lines, who it's for, safety promises,
+                          install, setup, limitations, "report your TV"
+docs/HOW_IT_WORKS.md      distilled from DESIGN.md (H1–H3 in plain words)
+docs/COMPATIBILITY.md     TV / Android / amp / ARC|eARC / result / reporter
+docs/vendors/hisense.md   boot block + setprop workaround
+docs/research/            DESIGN.md + TEST_PLAN.md as the lab notebook (drop the
+                          "tell me" voice)
+CONTRIBUTING.md           how to run probe.sh and pull-events.sh, how to file a device report
+.github/ISSUE_TEMPLATE/   "Device report" (works / doesn't), "Bug"
+```
+
+README tone: *"Does your TV blast your amp at full volume when it wakes up?"* Say plainly
+that the cause is often hardware. If the DAC is powered from a TV USB port that turns off
+in standby, try a separate USB power supply first.
+
+## Phase 4: Launch
+
+1. Make the repo public and publish v0.1.0 as a **pre-release**, labelled "tested on one TV".
+2. Install paths: APK from Releases via the Downloader app, or `adb install`. Make it Obtainium-friendly.
+3. Post where affected people are: r/AndroidTV, r/googletv, r/hometheater, XDA (Hisense),
+   AVS Forum Hisense threads, and owners of ARC DACs/soundbars. Lead with the problem, not the app.
+4. Triage: each device report becomes a row in `COMPATIBILITY.md`. Contributor PRs will
+   probably be vendor pages and step-size/quirk entries.
+
+## Pre-publish checklist
+
+- [x] No IPs, serials or personal email in tracked files or history (checked 2026-12-04;
+      `probe-out/` is gitignored)
+- [x] LICENSE
+- [ ] Re-check history right before flipping the repo public
+- [ ] Debug-only `ProbeReceiver` absent from the release APK
