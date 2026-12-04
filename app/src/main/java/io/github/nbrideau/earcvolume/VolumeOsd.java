@@ -2,16 +2,15 @@ package io.github.nbrideau.earcvolume;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.TypedArray;
 import android.graphics.PixelFormat;
-import android.graphics.drawable.ClipDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -22,7 +21,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Small, non-focusable on-screen volume indicator, bottom centre, black and white:
+ * Small, non-focusable on-screen volume indicator, bottom centre. Colours come from the
+ * device's own theme (Theme.DeviceDefault): primary text colour for text and icon,
+ * floating-surface colour (made semi-transparent) for the background, and the system
+ * progress bar in the device accent colour.
  *
  * <pre>
  *   ┌──────────────────────────────────────┐
@@ -40,8 +42,8 @@ import android.widget.Toast;
 final class VolumeOsd {
     private static final String TAG = "EarcVolume";
     private static final long HIDE_DELAY_MS = 2500;
-    private static final int FG = 0xFFFFFFFF;
-    private static final int BG = 0xFF000000;
+    /** Background opacity applied to the theme's surface colour (0-255). */
+    private static final int BG_ALPHA = 0xD0;
 
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -55,7 +57,8 @@ final class VolumeOsd {
     private WindowManager attachedTo;
 
     VolumeOsd(Context context) {
-        this.context = context;
+        // The device theme, not the app's, so the OSD looks like the system's own.
+        this.context = new ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault);
     }
 
     /** Normal display: the target volume. Hides itself after a moment. */
@@ -122,19 +125,26 @@ final class VolumeOsd {
 
     private void ensureView() {
         if (view != null) return;
+        TypedArray a = context.obtainStyledAttributes(new int[] {
+                android.R.attr.textColorPrimary, android.R.attr.colorBackgroundFloating});
+        ColorStateList fg = a.getColorStateList(0);
+        int surface = a.getColor(1, 0xFF202020);
+        a.recycle();
+        if (fg == null) fg = ColorStateList.valueOf(0xFFE8E8E8);
         int iconSize = dp(36);
         view = new LinearLayout(context);
         view.setOrientation(LinearLayout.HORIZONTAL);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setPadding(dp(20), dp(14), dp(20), dp(14));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(BG);
+        bg.setColor((surface & 0x00FFFFFF) | (BG_ALPHA << 24));
         bg.setCornerRadius(dp(12));
         view.setBackground(bg);
 
         // Left: icon.
         icon = new ImageView(context);
         icon.setImageResource(R.drawable.ic_osd_volume_up);
+        icon.setImageTintList(fg);
         view.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
 
         // Middle: centred text above the bar.
@@ -148,38 +158,20 @@ final class VolumeOsd {
         view.addView(column, clp);
 
         label = new TextView(context);
-        label.setTextColor(FG);
+        label.setTextColor(fg);
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         label.setGravity(Gravity.CENTER_HORIZONTAL);
         column.addView(label, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setProgressDrawable(twoToneBar());
-        bar.setProgressTintList(ColorStateList.valueOf(FG)); // theme tint would grey it out
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(12));
         blp.topMargin = dp(8);
         column.addView(bar, blp);
 
         // Right: empty space as wide as the icon, so the text is centred in the window.
         view.addView(new View(context), new LinearLayout.LayoutParams(iconSize, iconSize));
-    }
-
-    /** White outline on black, filled white up to the level. */
-    private Drawable twoToneBar() {
-        GradientDrawable track = new GradientDrawable();
-        track.setColor(BG);
-        track.setStroke(dp(1), FG);
-        track.setCornerRadius(dp(5));
-        GradientDrawable fill = new GradientDrawable();
-        fill.setColor(FG);
-        fill.setCornerRadius(dp(5));
-        LayerDrawable layers = new LayerDrawable(new Drawable[] {
-                track, new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)});
-        layers.setId(0, android.R.id.background);
-        layers.setId(1, android.R.id.progress);
-        return layers;
     }
 
     private WindowManager.LayoutParams layoutParams(int type) {

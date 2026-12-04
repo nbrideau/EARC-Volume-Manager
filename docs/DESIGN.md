@@ -93,16 +93,19 @@ So "100 %" could mean any of these:
 
 ### On-screen display
 
-Bottom centre, black background, everything else white (text, bar outline and fill,
-icon). The icon is on the left: a Material Icons volume glyph (up / down / off by level).
+Bottom centre. Colours come from the device theme (`Theme.DeviceDefault`), not the app's:
+`textColorPrimary` for text and icon, `colorBackgroundFloating` at ~80% opacity for the
+background, and the stock progress bar in the device accent colour. The icon is on the left: a Material Icons volume glyph (up / down / off by level).
 The text is centred in the window.
 
 The OSD always shows the **target** volume, never the intermediate levels the app
 passes through to reach it:
 
-- **Launch** (boot, app opened, update): `Restoring to 31` stays up until the restore
-  settles, then becomes `Volume 31` and fades. Wake/reconnect restores show the same
-  thing, but only when they actually need to step the DAC down.
+- **Boot and wake** only: `Restoring to 31` stays up until the restore settles (or
+  times out), then disappears. Its disappearing is the "volume is restored" signal. "Boot" is the first service start within 10 min of
+  boot (`BOOT_ANNOUNCE_WINDOW_MS`, to outlast the Hisense boot block); "wake" is
+  screen-on. Other restores (app opened later, app update, ARC reconnect, jump
+  recovery) run silently.
 - **Volume keys:** the reported level is shown. About 0.2 s behind a single press, up to
   ~3 s behind when pressing quickly or holding a key. Showing the target instead needs
   the key presses, which this TV doesn't give apps; see *Shelved* below.

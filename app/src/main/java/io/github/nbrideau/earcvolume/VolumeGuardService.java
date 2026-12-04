@@ -88,6 +88,11 @@ public class VolumeGuardService extends Service {
     private static final long READING_STABLE_MS = 1000;
     /** After screen-on, wait this long for an ARC-added event before trusting readings anyway. */
     private static final long ARC_ADD_WAIT_MS = 8000;
+    /**
+     * A first service start this soon after boot counts as "launch on boot" and shows
+     * "Restoring". Covers the ~5 min Hisense boot block (TEST_PLAN U7, U11) with margin.
+     */
+    private static final long BOOT_ANNOUNCE_WINDOW_MS = 10 * 60_000;
 
     /** Set while the service is running. Main thread only. */
     static VolumeGuardService instance;
@@ -113,6 +118,8 @@ public class VolumeGuardService extends Service {
     private boolean awaitingArcAdd;
     /** The OSD is showing "Restoring"; replace it with the volume when the restore ends. */
     private boolean restoringShown;
+    /** False until the first start command of this process. */
+    private boolean started;
 
     static void start(Context context) {
         ContextCompat.startForegroundService(context, new Intent(context, VolumeGuardService.class));
@@ -140,8 +147,12 @@ public class VolumeGuardService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForegroundCompat();
         Log.i(TAG, "service start; saved=" + saved());
-        // Launch (boot, app opened, update): always say we're restoring, then show the level.
-        if (power.isInteractive()) startRestore("service start", true);
+        // Say "Restoring" only for the start that follows a boot (BootReceiver, accessibility
+        // bind, or a manual launch while the Hisense boot block held us off). Opening the app
+        // later still runs a silent restore.
+        boolean boot = !started && SystemClock.elapsedRealtime() < BOOT_ANNOUNCE_WINDOW_MS;
+        started = true;
+        if (power.isInteractive()) startRestore("service start", boot);
         return START_STICKY;
     }
 
@@ -172,7 +183,7 @@ public class VolumeGuardService extends Service {
                 restoringShown = false;
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 awaitingArcAdd = true;
-                startRestore("screen on", false);
+                startRestore("screen on", true);
             } else if (ACTION_VOLUME_CHANGED.equals(action)
                     && intent.getIntExtra(EXTRA_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC) {
                 onVolumeChanged(intent.getIntExtra(EXTRA_PREV_VALUE, -1),
@@ -260,9 +271,8 @@ public class VolumeGuardService extends Service {
     private void restoreTick() {
         long now = SystemClock.elapsedRealtime();
         if (now - restoreDeadlineExtendedAt > RESTORE_MAX_MS) {
-            boolean arc = routeIsArc();
-            setState(arc ? State.TRACKING : State.ARMED, "restore timeout");
-            endRestoringDisplay(arc ? audio.getStreamVolume(AudioManager.STREAM_MUSIC) : -1);
+            setState(routeIsArc() ? State.TRACKING : State.ARMED, "restore timeout");
+            endRestoringDisplay();
             return;
         }
         // Track when the reading last moved, on every tick, so the stability checks below
@@ -310,7 +320,6 @@ public class VolumeGuardService extends Service {
             // Round up so we land at or just below the target, never above it.
             pendingSteps = Math.max(1, (int) Math.ceil((current - target - 1) / DAC_STEP));
             Log.i(TAG, "restoring " + current + " -> " + target + ": " + pendingSteps + " step(s) down");
-            showRestoring();
             stableSince = 0;
             return;
         }
@@ -318,7 +327,7 @@ public class VolumeGuardService extends Service {
             stableSince = now;
         } else if (now - stableSince >= RESTORE_STABLE_MS) {
             setState(State.TRACKING, "restore settled at " + current);
-            endRestoringDisplay(current);
+            endRestoringDisplay();
         }
     }
 
@@ -328,12 +337,11 @@ public class VolumeGuardService extends Service {
         osd.showRestoring(saved(), max());
     }
 
-    /** Swap "Restoring" for the final level, or hide it if there is none (volume < 0). */
-    private void endRestoringDisplay(int volume) {
+    /** Take "Restoring" down: its disappearing is the signal that the restore is done. */
+    private void endRestoringDisplay() {
         if (!restoringShown) return;
         restoringShown = false;
-        if (volume >= 0) osd.show(volume, max());
-        else osd.hide();
+        osd.hide();
     }
 
     // --- helpers ------------------------------------------------------------------------
