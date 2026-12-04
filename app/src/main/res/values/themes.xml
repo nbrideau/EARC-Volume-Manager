@@ -1,4 +1,28 @@
 <resources>
-    <style name="Base.Theme.EarcVolume" parent="Theme.Material3.DayNight.NoActionBar" />
+    <!-- Always dark: it's a TV app, and a bright screen in a dim room is the opposite of
+         unobtrusive. -->
+    <style name="Base.Theme.EarcVolume" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="colorSurface">@color/card</item>
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/bg</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="materialButtonStyle">@style/Widget.EarcVolume.Button</item>
+    </style>
     <style name="Theme.EarcVolume" parent="Base.Theme.EarcVolume" />
+
+    <!-- Flat grey button; on focus it fills light grey with dark text, which reads from
+         across the room without any colour. -->
+    <style name="Widget.EarcVolume.Button" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/button_bg</item>
+        <item name="android:textColor">@color/button_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="cornerRadius">8dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
 </resources>

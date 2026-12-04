@@ -27,7 +27,7 @@ public class DiagnosticsActivity extends AppCompatActivity {
         TextView text = findViewById(R.id.diag_text);
         ImageView qr = findViewById(R.id.diag_qr);
         text.setText(R.string.loading);
-        int size = (int) (320 * getResources().getDisplayMetrics().density);
+        int size = (int) (280 * getResources().getDisplayMetrics().density);
 
         new Thread(() -> {
             String report = Diagnostics.report(this);

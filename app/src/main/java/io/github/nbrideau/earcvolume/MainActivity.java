@@ -3,16 +3,15 @@ package io.github.nbrideau.earcvolume;
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -27,14 +26,18 @@ import java.util.Locale;
  * to do about it. Rebuilt whenever it might have changed (resume, test result).
  */
 public class MainActivity extends AppCompatActivity {
-    private enum Mark { OK, WARN, BAD, INFO }
+    /** In order of severity, for the summary line. */
+    private enum Mark { INFO, OK, WARN, BAD }
 
-    /** The theme's focus state is faint on a TV across the room; grow the focused button. */
+    /** Focus is mainly shown by the button filling light grey; a slight grow helps across the room. */
     private static final View.OnFocusChangeListener GROW_ON_FOCUS = (view, has) ->
-            view.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f).setDuration(120);
+            view.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(120);
 
     private VolumeStore store;
     private LinearLayout checks;
+    private TextView summary;
+    /** Most severe mark in the current list. */
+    private Mark worst;
     /** First enabled action in the list, for initial focus. */
     private Button firstButton;
     private final Runnable onTestDone = this::refresh;
@@ -46,6 +49,7 @@ public class MainActivity extends AppCompatActivity {
         EventLog.d("onCreate");
         store = new VolumeStore(this);
         checks = findViewById(R.id.checks);
+        summary = findViewById(R.id.summary);
         findViewById(R.id.open_diagnostics).setOnFocusChangeListener(GROW_ON_FOCUS);
         findViewById(R.id.open_diagnostics).setOnClickListener(
                 v -> startActivity(new Intent(this, DiagnosticsActivity.class)));
@@ -69,6 +73,7 @@ public class MainActivity extends AppCompatActivity {
         Object focused = getCurrentFocus() != null ? getCurrentFocus().getTag() : null;
         checks.removeAllViews();
         firstButton = null;
+        worst = Mark.INFO;
 
         AudioManager am = getSystemService(AudioManager.class);
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
@@ -187,6 +192,11 @@ public class MainActivity extends AppCompatActivity {
             row(Mark.OK, "Start at boot", "Started " + bootS + " s after the last boot.", null, null);
         }
 
+        summary.setText(worst == Mark.BAD ? "Something needs fixing before restores can work."
+                : worst == Mark.WARN ? "Working, with a suggestion or two below."
+                : !restoreOn ? "Showing the volume. Automatic restore is off."
+                : "All set. Keeping your volume at " + store.getSaved(max) + ".");
+
         // Keep D-pad focus where it was; on first show, put it on the first action.
         View v = focused != null ? checks.getRootView().findViewWithTag(focused) : null;
         if (v == null || !v.isEnabled()) v = firstButton;
@@ -273,38 +283,26 @@ public class MainActivity extends AppCompatActivity {
 
     /** Adds a check row. Returns its button, or a hidden one if it has none. */
     private Button row(Mark mark, String title, String detail, String action, View.OnClickListener click) {
-        float dp = getResources().getDisplayMetrics().density;
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, (int) (8 * dp), (int) (24 * dp), (int) (8 * dp)); // room for the focus grow
+        View r = getLayoutInflater().inflate(R.layout.check_row, checks, false);
+        ImageView m = r.findViewById(R.id.mark);
+        m.setImageResource(mark == Mark.OK ? R.drawable.ic_mark_ok : mark == Mark.BAD ? R.drawable.ic_mark_bad
+                : mark == Mark.WARN ? R.drawable.ic_mark_warn : R.drawable.ic_mark_info);
+        m.setImageTintList(ColorStateList.valueOf(getColor(mark == Mark.OK ? R.color.mark_ok
+                : mark == Mark.BAD ? R.color.mark_bad
+                : mark == Mark.WARN ? R.color.mark_warn : R.color.mark_info)));
+        ((TextView) r.findViewById(R.id.title)).setText(title);
+        ((TextView) r.findViewById(R.id.detail)).setText(detail);
 
-        TextView m = new TextView(this);
-        m.setText(mark == Mark.OK ? "✓" : mark == Mark.BAD ? "✗" : mark == Mark.WARN ? "!" : "•");
-        m.setTextColor(mark == Mark.OK ? Color.rgb(0x43, 0xA0, 0x47)
-                : mark == Mark.BAD ? Color.rgb(0xE5, 0x39, 0x35)
-                : mark == Mark.WARN ? Color.rgb(0xFB, 0x8C, 0x00) : m.getCurrentTextColor());
-        m.setTextSize(24);
-        m.setGravity(Gravity.CENTER);
-        r.addView(m, new LinearLayout.LayoutParams((int) (40 * dp), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView t = new TextView(this);
-        t.setText(title + "\n" + detail);
-        t.setTextSize(16);
-        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        Button b = new Button(this);
+        Button b = r.findViewById(R.id.action);
         if (action != null) {
             b.setText(action);
+            b.setVisibility(View.VISIBLE);
             b.setTag(title); // to restore focus after a rebuild
             b.setOnClickListener(click);
             b.setOnFocusChangeListener(GROW_ON_FOCUS);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginStart((int) (16 * dp));
-            r.addView(b, lp);
         }
         checks.addView(r);
+        if (mark.ordinal() > worst.ordinal()) worst = mark;
         if (action != null && firstButton == null) firstButton = b;
         return b;
     }

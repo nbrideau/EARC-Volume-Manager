@@ -31,17 +31,23 @@ final class QrCode {
         hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
         BitMatrix m;
         try {
-            m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, hints);
+            // Size 0 gives one pixel per module. Scaling it ourselves fills the whole size;
+            // ZXing only scales by whole numbers and pads the rest with white, which on a
+            // long link can leave the code at three quarters of the space.
+            m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints);
         } catch (WriterException | IllegalArgumentException e) {
             EventLog.w("QR encode failed for " + text.length() + " chars", e);
             return null;
         }
-        int w = m.getWidth(), h = m.getHeight();
-        int[] px = new int[w * h];
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) px[y * w + x] = m.get(x, y) ? Color.BLACK : Color.WHITE;
+        int n = m.getWidth(); // square
+        int w = Math.max(n, size); // nearest-neighbour; modules may differ by a pixel, scanners don't mind
+        int[] px = new int[w * w];
+        for (int y = 0; y < w; y++) {
+            for (int x = 0; x < w; x++) {
+                px[y * w + x] = m.get(x * n / w, y * n / w) ? Color.BLACK : Color.WHITE;
+            }
         }
-        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+        return Bitmap.createBitmap(px, w, w, Bitmap.Config.ARGB_8888);
     }
 
     /** A dialog with the link as a QR code and as text. */
