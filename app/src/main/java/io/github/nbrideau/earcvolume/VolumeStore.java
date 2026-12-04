@@ -18,6 +18,7 @@ final class VolumeStore {
     private static final String KEY_SAVED = "saved_volume";
     private static final String KEY_STRIKES = "restore_strikes";
     private static final String KEY_PAUSED = "restore_paused_reason";
+    private static final String KEY_RESTORE_ON = "restore_enabled";
     private static final String KEY_ROUTE = "last_route";
     private static final String KEY_BOOT_COUNT = "boot_count";
     private static final String KEY_BOOT_START_S = "boot_start_s";
@@ -57,6 +58,12 @@ final class VolumeStore {
                 prefs.getInt(USER_DELTA + key, 0));
     }
 
+    /** Forgets the step and user-press reference, e.g. after swapping amplifiers. */
+    void resetModel(String key) {
+        prefs.edit().remove(STEP + key).remove(SAMPLES + key).remove(WEIGHT + key)
+                .remove(USER_DELTA + key).apply();
+    }
+
     void saveModel(String key, StepModel m) {
         prefs.edit()
                 .putFloat(STEP + key, (float) m.step)
@@ -64,6 +71,22 @@ final class VolumeStore {
                 .putInt(WEIGHT + key, m.weight)
                 .putInt(USER_DELTA + key, m.minUserDelta)
                 .apply();
+    }
+
+    // --- restore on/off (the user's choice; the pause below is the app's) ---------------
+
+    /** Off = display only: the app shows and learns the volume but never presses keys. */
+    boolean restoreEnabled() {
+        return prefs.getBoolean(KEY_RESTORE_ON, true);
+    }
+
+    void setRestoreEnabled(boolean on) {
+        prefs.edit().putBoolean(KEY_RESTORE_ON, on).apply();
+    }
+
+    /** Automatic restore may press keys: switched on and not paused. */
+    boolean restoreAllowed() {
+        return restoreEnabled() && pausedReason() == null;
     }
 
     // --- restore health ------------------------------------------------------------------

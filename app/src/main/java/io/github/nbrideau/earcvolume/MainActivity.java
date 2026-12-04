@@ -76,9 +76,14 @@ public class MainActivity extends AppCompatActivity {
 
         // Automatic restore
         String paused = store.pausedReason();
-        if (paused == null) {
+        boolean restoreOn = store.restoreEnabled();
+        if (!restoreOn) {
+            row(Mark.INFO, "Automatic restore", "Off: display only. The app shows the volume but"
+                    + " never presses volume keys, so after a wake the amplifier stays wherever"
+                    + " it comes up.", getString(R.string.turn_on), v -> setRestore(true));
+        } else if (paused == null) {
             row(Mark.OK, "Automatic restore", "On. After the TV wakes, the volume is brought back"
-                    + " down to your saved level.", null, null);
+                    + " down to your saved level.", getString(R.string.turn_off), v -> confirmTurnOff());
         } else {
             row(Mark.BAD, "Automatic restore", "Paused: " + paused + "\nRun Test restore below. If"
                     + " it works, resume.", getString(R.string.resume_restore), v -> {
@@ -120,21 +125,33 @@ public class MainActivity extends AppCompatActivity {
                     : "NO_EFFECT".equals(test) || "TOO_SMALL".equals(test) ? Mark.BAD : Mark.WARN;
             td = store.lastTestMessage();
         }
+        if (!restoreOn && !testing) {
+            tm = Mark.INFO; // only matters if restore is turned on
+            td = "Optional with restore off. " + td;
+        }
         Button tb = row(tm, "Test restore", td, testing ? "Testing…" : "Test restore", v -> runTest());
         tb.setEnabled(!testing);
+        // Start on Test restore, not on the first button: OK on the restore row turns it off.
+        if (!testing) firstButton = tb;
 
         // Saved level
         StringBuilder sl = new StringBuilder("Saved ").append(store.getSaved(max)).append(" of ")
                 .append(max).append(", now ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC))
                 .append(". Change the volume as usual to set it; the app only ever lowers it.");
-        if (arc != null) {
-            StepModel m = store.loadModel(ArcRoute.key(arc));
+        StepModel m = arc != null ? store.loadModel(ArcRoute.key(arc)) : null;
+        if (m != null) {
             sl.append("\nAmp step: ").append(m.known()
                     ? String.format(Locale.US, "%.1f per press (measured %d time%s)", m.step, m.samples,
                             m.samples == 1 ? "" : "s")
                     : "not measured yet");
+            if (m.known()) sl.append("\nChanged amplifier? Re-measure so restores aren't stopped as a mismatch.");
         }
-        row(Mark.INFO, "Saved level", sl.toString(), null, null);
+        if (m != null && (m.known() || m.minUserDelta > 0)) {
+            row(Mark.INFO, "Saved level", sl.toString(), getString(R.string.remeasure),
+                    v -> remeasure(ArcRoute.key(arc)));
+        } else {
+            row(Mark.INFO, "Saved level", sl.toString(), null, null);
+        }
 
         // Volume display
         String osd = Diagnostics.osdMode(this);
@@ -159,7 +176,7 @@ public class MainActivity extends AppCompatActivity {
         // Start at boot
         long bootS = store.bootStartS();
         if (store.bootLate()) {
-            row(Mark.BAD, "Start at boot", "Started " + bootS + " s after the last boot. Your TV"
+            row(restoreOn ? Mark.BAD : Mark.WARN, "Start at boot", "Started " + bootS + " s after the last boot. Your TV"
                     + " held the app back, so the volume wasn't restored right away.",
                     getString(R.string.how_to_fix), v -> QrCode.show(this,
                             getString(R.string.how_to_fix), Diagnostics.vendorPage()));
@@ -175,6 +192,35 @@ public class MainActivity extends AppCompatActivity {
         if (v == null || !v.isEnabled()) v = firstButton;
         if (v == null || !v.isEnabled()) v = findViewById(R.id.open_diagnostics);
         v.requestFocus();
+    }
+
+    private void confirmTurnOff() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.turn_off_title)
+                .setMessage("The volume display keeps working, but after the TV wakes the"
+                        + " amplifier stays at whatever level it comes up at. On some setups"
+                        + " that's 100.")
+                .setPositiveButton(R.string.turn_off, (d, w) -> setRestore(false))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void setRestore(boolean on) {
+        EventLog.i("user turned automatic restore " + (on ? "on" : "off (display only)"));
+        store.setRestoreEnabled(on);
+        if (on) VolumeGuardService.start(this); // restore now if needed
+        refresh();
+    }
+
+    private void remeasure(String key) {
+        VolumeGuardService s = VolumeGuardService.instance;
+        if (s != null && s.testing()) return;
+        EventLog.i("user reset step calibration for " + key + " (was " + store.loadModel(key) + ")");
+        store.resetModel(key);
+        if (s != null) s.reloadModel();
+        Toast.makeText(this, "Step forgotten. The next restore measures it again, or press"
+                + " Test restore now.", Toast.LENGTH_LONG).show();
+        refresh();
     }
 
     private void runTest() {

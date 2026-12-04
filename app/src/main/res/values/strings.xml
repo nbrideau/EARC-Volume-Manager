@@ -9,6 +9,10 @@
     <string name="open_a11y_settings">Open accessibility settings</string>
     <string name="resume_restore">Resume</string>
     <string name="allow">Allow</string>
+    <string name="turn_on">Turn on</string>
+    <string name="turn_off">Turn off</string>
+    <string name="turn_off_title">Turn off automatic restore?</string>
+    <string name="remeasure">Re-measure</string>
     <string name="how_to_fix">How to fix</string>
     <string name="open_diagnostics">Diagnostics and report your TV</string>
     <string name="diagnostics">Diagnostics</string>

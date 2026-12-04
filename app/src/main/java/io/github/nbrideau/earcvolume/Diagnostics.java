@@ -45,7 +45,8 @@ final class Diagnostics {
         line(s, "Test restore", test == null ? "not run"
                 : test + " at " + time(store.lastTestAt()));
         String paused = store.pausedReason();
-        line(s, "Auto restore", paused == null ? "on" : "PAUSED: " + paused);
+        line(s, "Auto restore", !store.restoreEnabled() ? "off (display only)"
+                : paused == null ? "on" : "PAUSED: " + paused);
         long bootS = store.bootStartS();
         line(s, "Boot start", bootS < 0 ? "unknown"
                 : bootS + " s after boot" + (store.bootLate() ? " (LATE)" : ""));

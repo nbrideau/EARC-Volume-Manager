@@ -61,6 +61,9 @@ Open **eARC Volume** and work down the checklist:
 
 Then set the volume you like with the remote, as usual. That's the level it restores.
 
+**Only want the volume display?** Turn **Automatic restore** off on the setup screen. The
+app then shows the volume but never presses keys.
+
 ## Limitations
 
 - It can't raise the volume, so an amp that wakes up quieter than you left it stays quiet.

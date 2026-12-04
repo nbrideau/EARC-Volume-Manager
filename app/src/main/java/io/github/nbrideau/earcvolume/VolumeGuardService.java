@@ -133,6 +133,8 @@ public class VolumeGuardService extends Service {
     private int restorePresses;
     private int batches;
     private int resets;
+    /** Logged once per restore that only observes (restore paused or off). */
+    private boolean observeLogged;
     /** Test restore: reading before the press, when it started, who to tell. */
     private int testBefore;
     private long testStartedAt;
@@ -167,7 +169,8 @@ public class VolumeGuardService extends Service {
         if (arc != null) useModelFor(arc);
         EventLog.i("service start; saved=" + saved() + " current=" + current()
                 + " interactive=" + power.isInteractive() + " route=" + ArcRoute.describe(arc)
-                + (store.pausedReason() != null ? " restore PAUSED: " + store.pausedReason() : ""));
+                + (!store.restoreEnabled() ? " restore OFF (display only)"
+                : store.pausedReason() != null ? " restore PAUSED: " + store.pausedReason() : ""));
         // Say "Restoring" only for the start that follows a boot (BootReceiver, accessibility
         // bind, or a manual launch while the Hisense boot block held us off). Opening the app
         // later still runs a silent restore.
@@ -282,9 +285,10 @@ public class VolumeGuardService extends Service {
     // --- restore loop -------------------------------------------------------------------
 
     private void startRestore(String why, boolean announce) {
-        // While paused, the loop still runs (to wait out the wake-up readings before
-        // tracking) but never presses, so don't claim to be restoring.
-        if (announce && store.pausedReason() == null) showRestoring();
+        // While paused or switched off, the loop still runs (to wait out the wake-up readings
+        // before tracking, so a fake 100 isn't learned) but never presses, so don't claim to
+        // be restoring.
+        if (announce && store.restoreAllowed()) showRestoring();
         if (state == State.RESTORING) {
             // Screen-on, ARC-added (repeats on every ~100 ms route drop) and jump triggers
             // overlap. Restarting would discard the count of presses still in flight and
@@ -296,6 +300,7 @@ public class VolumeGuardService extends Service {
         restoreStartedAt = SystemClock.elapsedRealtime();
         restoreDeadlineExtendedAt = restoreStartedAt;
         stableSince = 0;
+        observeLogged = false;
         pendingSteps = 0;
         batchPresses = 0;
         restorePresses = 0;
@@ -369,7 +374,13 @@ public class VolumeGuardService extends Service {
         if (batchPresses > 0 && !checkBatch(current)) return;
 
         int target = saved();
-        if (current > target && store.pausedReason() == null) {
+        if (current > target && !store.restoreAllowed()) {
+            if (!observeLogged) {
+                observeLogged = true;
+                EventLog.i("restore " + (store.restoreEnabled() ? "paused" : "off")
+                        + ": leaving " + current + " (saved " + target + ")");
+            }
+        } else if (current > target) {
             useModelFor(arc);
             if (++batches > MAX_BATCHES) {
                 stopRestore("still above target after " + MAX_BATCHES + " batches", true);
@@ -393,7 +404,7 @@ public class VolumeGuardService extends Service {
         if (stableSince == 0) {
             stableSince = now;
         } else if (now - stableSince >= RESTORE_STABLE_MS) {
-            store.clearStrikes();
+            if (current <= target) store.clearStrikes(); // not when we only observed above it
             setState(State.TRACKING, "restore settled at " + current);
             endRestoringDisplay();
         }
@@ -510,6 +521,12 @@ public class VolumeGuardService extends Service {
 
     boolean testing() {
         return state == State.TESTING;
+    }
+
+    /** Drops the cached calibration so the next restore or test re-reads it from the store. */
+    void reloadModel() {
+        modelKey = null;
+        model = new StepModel();
     }
 
     /** Stops telling an activity that has gone away. */
