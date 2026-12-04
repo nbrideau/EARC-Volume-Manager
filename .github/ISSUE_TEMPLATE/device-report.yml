@@ -9,20 +9,24 @@ body:
         Thanks! Every report, working or not, becomes a row in
         [COMPATIBILITY.md](https://github.com/nbrideau/EARC-Volume-Manager/blob/main/docs/COMPATIBILITY.md).
         Easiest way: in the app open **Diagnostics and report your TV** and scan the QR code
-        with your phone. That fills in the diagnostics below.
+        with your phone. That fills in the TV and the diagnostics below; you add the
+        amplifier and pick the answers.
   - type: input
     id: tv
     attributes:
       label: TV
-      description: Brand and model, as on the sticker or in Settings > About.
-      placeholder: Hisense 55U8N
+      description: >-
+        Brand and model. The app's QR code fills in what Android reports; add the model
+        from the sticker or Settings > About if it's different.
+      placeholder: e.g. Hisense 55U8N
     validations:
       required: true
   - type: input
     id: amp
     attributes:
       label: Amplifier, soundbar or DAC
-      placeholder: SMSL PS100
+      description: Brand and model. The TV doesn't tell the app this, so please type it in.
+      placeholder: e.g. SMSL PS100
     validations:
       required: true
   - type: dropdown

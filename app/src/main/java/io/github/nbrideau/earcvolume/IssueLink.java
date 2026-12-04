@@ -23,6 +23,8 @@ final class IssueLink {
     static final String TEMPLATE = "device-report.yml";
     /** The form's diagnostics textarea id. Rendered as a code block, so no fences needed. */
     static final String FIELD = "diagnostics";
+    /** The form's TV input id. Prefilled with brand and model; the user can refine it. */
+    static final String TV_FIELD = "tv";
     /**
      * Longest link we put in a QR code. 1200 bytes is a version 25 code (121 modules with
      * the quiet zone), 5 px per module in the diagnostics screen's 310dp frame on a 1080p TV.
@@ -62,11 +64,11 @@ final class IssueLink {
      * {@code events} oldest first. Debug lines are dropped, then the newest that fit within
      * {@code maxUrl} are kept.
      */
-    static String build(String title, String report, List<String> events, int maxUrl) {
+    static String build(String title, String tv, String report, List<String> events, int maxUrl) {
         List<Line> all = condense(events);
-        String url = url(title, body(report, ""));
+        String url = url(title, tv, body(report, ""));
         for (int k = 1; k <= all.size(); k++) {
-            String next = url(title, body(report, render(all.subList(all.size() - k, all.size()))));
+            String next = url(title, tv, body(report, render(all.subList(all.size() - k, all.size()))));
             if (next.length() > maxUrl) break;
             url = next;
         }
@@ -120,9 +122,9 @@ final class IssueLink {
         return b.toString();
     }
 
-    private static String url(String title, String body) {
+    private static String url(String title, String tv, String body) {
         return NEW_ISSUE + "?template=" + TEMPLATE + "&title=" + enc(title)
-                + "&" + FIELD + "=" + enc(body);
+                + "&" + TV_FIELD + "=" + enc(tv) + "&" + FIELD + "=" + enc(body);
     }
 
     /**

@@ -134,9 +134,9 @@ final class Diagnostics {
 
     /** Prefilled "new issue" link. Reads the event log: call off the main thread. */
     static String issueLink(Context c) {
-        String title = "Device report: " + Build.BRAND + " " + Build.MODEL;
+        String tv = Build.BRAND + " " + Build.MODEL;
         List<String> events = EventLog.tail(300);
-        return IssueLink.build(title, summary(c), events, IssueLink.MAX_URL);
+        return IssueLink.build("Device report: " + tv, tv, summary(c), events, IssueLink.MAX_URL);
     }
 
     private static String time(long ms) {
