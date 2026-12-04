@@ -199,6 +199,15 @@ Battery optimisation exemption is likely needed so standby doesn't kill the serv
   need `HdmiControlManager`, which is system-only); reset calibration when the amp
   seems to have changed (several mismatches in a row, or the reading jumping to a new
   power-on default); or a "Re-measure step" button in the app.
+- **Volume restore on/off (display-only mode).** Some people only want the numeric
+  on-screen volume that their TV doesn't show for ARC: their amp keeps its level, or they
+  don't want an app pressing keys for them. Add a "Restore volume after wake" toggle on
+  the setup screen, on by default. When off: no restores, no "Restoring" display, and
+  wakes and amp resets are only logged. Tracking and the OSD carry on as usual. Keep it
+  separate from the safety pause (`VolumeStore.pausedReason`): the pause is the app's
+  decision and shows as a ✗, while the toggle is the user's choice and shows as neutral.
+  Also skip the restore-related checks (test restore, start at boot) or mark them
+  optional, and say so in the diagnostics report.
 - **Startup without adb.** Asking someone who doesn't want their ears blown out to run
   `setprop persist.vt.hi_intercept_proc 0` is a bit much. Options to test:
   1. ~~The accessibility service~~: **ruled out**. The Hisense hook blocks its bind at
