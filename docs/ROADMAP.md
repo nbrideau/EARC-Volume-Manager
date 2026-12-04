@@ -78,8 +78,10 @@ Watch the `batch:` lines in the event log. The first restore after install probe
       (`versionCode` 2); `ci.yml` (tests, unsigned release, `check-release.sh`) and
       `release.yml` (on `v*` tag: tag = versionName check, sign, `apksigner verify`,
       pre-release with APK + SHA-256). See [RELEASING.md](RELEASING.md).
-- [ ] **You:** create the release key, back it up, and add the 4 repository secrets
-      (RELEASING.md).
+- [x] **You:** create the release key, back it up, and add the 4 repository secrets
+      (RELEASING.md). Done 2026-12-04: RSA 4096, alias `earc-volume`; local signed build
+      passes `apksigner verify` and `check-release.sh`. Cert SHA-256:
+      `6a5f0447579802b90c74cd8f91fc386895b53c98aa55aa33575522678f573c56`.
 
 ## Phase 3: Public docs
 
