@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV / Google TV launcher banner (320x180dp): level meter + "eARC Volume",
+     drawn as strokes in the same style as the launcher icon. Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#FF3A3D42"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Letter units: cap height 20, baseline y=0 -->
+    <group
+        android:scaleX="1.1"
+        android:scaleY="1.1"
+        android:translateX="18.6"
+        android:translateY="101.6">
+        <path
+            android:fillColor="#FF8A8F96"
+            android:pathData="M0,-8 h4.5 v8 h-4.5 z M6.4,-11 h4.5 v11 h-4.5 z M12.8,-14 h4.5 v14 h-4.5 z M19.2,-17 h4.5 v17 h-4.5 z" />
+        <path
+            android:fillAlpha="0.35"
+            android:fillColor="#FF8A8F96"
+            android:pathData="M25.6,-17 h4.5 v17 h-4.5 z M32,-17 h4.5 v17 h-4.5 z" />
+        <group android:translateX="50">
+            <!-- eARC -->
+            <path
+                android:pathData="M0,-7 H13 A6.5,7 0 1 0 11.1,-2 M20,0 L27.5,-20 L35,0 M23,-7 H32 M44,0 V-20 H51 A5.5,5.5 0 0 1 51,-9 H44 M50,-9 L56,0 M80.9,-17 A9,10 0 1 0 80.9,-3"
+                android:strokeColor="#FFD3D6DA"
+                android:strokeWidth="4.5"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+            <!-- Volume -->
+            <path
+                android:pathData="M98,-20 L105.5,0 L113,-20 M119,-7 A7,7 0 1 0 133,-7 A7,7 0 1 0 119,-7 M141,-21 V0 M148,-14 V-6 A6,6 0 0 0 160,-6 V-14 M160,-14 V0 M168,0 V-14 M168,-9 A4.5,5 0 0 1 177,-9 V0 M177,-9 A4.5,5 0 0 1 186,-9 V0 M194,-7 H207 A6.5,7 0 1 0 205.1,-2"
+                android:strokeColor="#FFB4B8BE"
+                android:strokeWidth="4.5"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+    </group>
+</vector>
