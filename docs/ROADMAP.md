@@ -17,7 +17,7 @@ reports from them.
 
 - [x] Persistent event log in device-protected storage, rotated at 1 MB, including crashes.
       Pull it with `scripts/pull-events.sh <serial>`.
-- [ ] Keep a feedback list: one line per annoyance, with the time, so it can be matched to the event log.
+- [ ] Keep a feedback list: one line per annoyance, with the time, so it can be matched to the event log. Started: [FEEDBACK.md](FEEDBACK.md).
 - [ ] Collect several nights of data. Look for:
   - overnight maintenance wakes (like the 03:27 one in the research/TEST_PLAN log): does the
     restore run with the screen off, or not at all?

@@ -20,8 +20,12 @@ final class StepModel {
     static final double TOLERANCE = 2.0;
     /** A rise bigger than this is an amplifier reset (cold boot to its default), not a key press. */
     static final int RESET_JUMP = 30;
-    /** Weight of history when averaging a new measurement into {@link #step}. */
-    private static final int MAX_HISTORY_WEIGHT = 4;
+    /**
+     * Presses of history kept when averaging a new batch into {@link #step} (about two full
+     * restores). Weighting by presses matters: the TV floors readings (31.25 reads 31), so a
+     * 1-press batch can be off by ~16% while a 12-press batch is within ~1%.
+     */
+    static final int MAX_HISTORY_PRESSES = 24;
 
     enum Result {
         /** Moved by about the expected step per press. Safe to learn from. */
@@ -49,14 +53,21 @@ final class StepModel {
     double step;
     /** Number of batches {@link #step} was learned from. */
     int samples;
+    /** Presses behind {@link #step}, capped at {@link #MAX_HISTORY_PRESSES}. */
+    int weight;
     /** Smallest change seen from the user's own key presses; 0 = none seen yet. */
     int minUserDelta;
 
     StepModel() {}
 
     StepModel(double step, int samples, int minUserDelta) {
+        this(step, samples, Math.min(samples, MAX_HISTORY_PRESSES), minUserDelta);
+    }
+
+    StepModel(double step, int samples, int weight, int minUserDelta) {
         this.step = step;
         this.samples = samples;
+        this.weight = weight;
         this.minUserDelta = minUserDelta;
     }
 
@@ -65,14 +76,20 @@ final class StepModel {
     }
 
     /**
-     * Presses for the next batch. Lands at or just below the target, never above. With no
-     * measurement yet, a single probe press.
+     * Presses for the next batch. With no measurement yet, a single probe press.
+     *
+     * Never plans past the target on the current estimate: if the step is a little off, or
+     * the amp drops a press, the batch lands a step above and a 1-press correction follows
+     * (a few seconds). Planning to land "at or just below" instead overshot whenever the
+     * estimate was slightly low, and the app can't raise the volume back up (TEST_PLAN, U6
+     * re-run 2026-12-04: step 6.0 for a real 6.25 took 100 to 25, target 31). The +0.5
+     * absorbs the TV reporting whole numbers (31.25 reads 31). At least 1 press while
+     * above the target, so a restore always ends at or below it.
      */
     int plan(int current, int target) {
         if (current <= target) return 0;
         if (!known()) return 1;
-        // The -0.5 absorbs rounding: the TV reports whole numbers (PS100: 100, 93, 87, ...).
-        return Math.max(1, (int) Math.ceil((current - target - 0.5) / step));
+        return Math.max(1, (int) Math.floor((current - target + 0.5) / step));
     }
 
     /**
@@ -100,15 +117,12 @@ final class StepModel {
         return Result.OK;
     }
 
-    /** Averages an {@link Result#OK} batch into {@link #step}. */
+    /** Averages an {@link Result#OK} batch into {@link #step}, weighted by presses. */
     void learn(int drop, int presses) {
         double perPress = clamp((double) drop / presses);
-        if (!known()) {
-            step = perPress;
-        } else {
-            int w = Math.min(samples, MAX_HISTORY_WEIGHT);
-            step = clamp((step * w + perPress) / (w + 1));
-        }
+        int w = known() ? Math.min(weight, MAX_HISTORY_PRESSES) : 0;
+        step = clamp((step * w + perPress * presses) / (w + presses));
+        weight = Math.min(w + presses, MAX_HISTORY_PRESSES);
         samples++;
     }
 
@@ -128,8 +142,8 @@ final class StepModel {
     @Override
     public String toString() {
         return known()
-                ? String.format(java.util.Locale.US, "step %.2f from %d batch(es), min user delta %d",
-                        step, samples, minUserDelta)
+                ? String.format(java.util.Locale.US, "step %.2f from %d batch(es) (weight %d), min user delta %d",
+                        step, samples, weight, minUserDelta)
                 : "step unknown, min user delta " + minUserDelta;
     }
 }

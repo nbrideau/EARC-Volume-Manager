@@ -27,6 +27,7 @@ final class VolumeStore {
     private static final String KEY_TEST_AT = "test_at";
     private static final String STEP = "step|";
     private static final String SAMPLES = "samples|";
+    private static final String WEIGHT = "weight|";
     private static final String USER_DELTA = "user_delta|";
 
     private final SharedPreferences prefs;
@@ -49,7 +50,10 @@ final class VolumeStore {
     // --- step calibration, per amplifier link (ArcRoute.key) ----------------------------
 
     StepModel loadModel(String key) {
-        return new StepModel(prefs.getFloat(STEP + key, 0f), prefs.getInt(SAMPLES + key, 0),
+        int samples = prefs.getInt(SAMPLES + key, 0);
+        // Older versions stored no weight: count each batch as one press, so new data wins.
+        return new StepModel(prefs.getFloat(STEP + key, 0f), samples,
+                prefs.getInt(WEIGHT + key, Math.min(samples, StepModel.MAX_HISTORY_PRESSES)),
                 prefs.getInt(USER_DELTA + key, 0));
     }
 
@@ -57,6 +61,7 @@ final class VolumeStore {
         prefs.edit()
                 .putFloat(STEP + key, (float) m.step)
                 .putInt(SAMPLES + key, m.samples)
+                .putInt(WEIGHT + key, m.weight)
                 .putInt(USER_DELTA + key, m.minUserDelta)
                 .apply();
     }

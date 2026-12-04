@@ -380,7 +380,8 @@ public class VolumeGuardService extends Service {
                 stopRestore("press budget used up (" + restorePresses + ")", true);
                 return;
             }
-            // Lands at or just below the target, never above it. Unknown amp: one probe press.
+            // Up to the target on the current estimate, never past it; a correction batch
+            // follows if it lands a step above. Unknown amp: one probe press.
             pendingSteps = Math.min(model.plan(current, target), left);
             batchBefore = current;
             batchPresses = 0;

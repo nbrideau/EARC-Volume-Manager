@@ -97,9 +97,12 @@ or ARC gone: changes ignored), `RESTORING`, `TESTING`.
 2. **Wait for real readings:** right after wake the TV keeps ARC in *full volume*
    behaviour and reads a fake 100. Nothing is read or pressed until ARC has been back
    for 1.5 s (8 s fallback after screen-on), and a reading must hold for 1 s.
-3. **Restore:** if `current > saved`, plan enough volume-down presses to land at or just
-   below `saved`, send them 400 ms apart, then wait until the reading has been unchanged
+3. **Restore:** if `current > saved`, plan as many volume-down presses as reach `saved`
+   on the current step estimate without passing it, send them 400 ms apart, then wait until the reading has been unchanged
    for 2.5 s (the PS100's reports lag 2–3 presses). Check the batch, re-plan, repeat.
+   If the estimate is a little off or the amp drops a press, the batch lands a step above
+   and a 1-press correction follows. Planning to land "at or just below" overshot instead,
+   and the app can't raise the volume back (TEST_PLAN, U6 re-run).
    If `current <= saved`, do nothing (G2).
 4. **Settle:** the level must stay at or below `saved` for 3 s, then back to `TRACKING`.
 5. **Track:** any change while `TRACKING` updates `saved`, including lower levels, so the
@@ -129,8 +132,9 @@ passes through to reach it:
 
 - The service never calls anything that raises the volume.
 - **Step model, checked every batch** (`StepModel`). The change per press is learned per
-  amp link: an amp it hasn't seen gets a 1-press probe, and the user's own presses give
-  a reference. After each batch settles, the change must be at least 1 per press and
+  amp link, weighted by presses (the last 24 count), because the TV floors readings and a
+  1-press measurement can be off by ~16%. An amp it hasn't seen gets a 1-press probe, and
+  the user's own presses give a reference. After each batch settles, the change must be at least 1 per press and
   within 2× of the expected step. "No movement" or "too little" means the reading isn't
   the amp's real level (full-volume behaviour, H2), so the restore stops. Two such stops
   in a row pause automatic restore until the user resumes it in the app. Too much

@@ -10,6 +10,11 @@ out="${2:-probe-out/events-$(date +%Y%m%d-%H%M%S)}"
 pkg=io.github.nbrideau.earcvolume
 dir=/data/user_de/0/$pkg/files
 
+if [ "$(adb -s "$serial" get-state 2>/dev/null)" != device ]; then
+  echo "$serial is not connected (adb devices; on a TV, wireless debugging may be off after a reboot)" >&2
+  exit 1
+fi
+
 mkdir -p "$out"
 if adb -s "$serial" shell run-as "$pkg" true >/dev/null 2>&1; then
   for f in events.1.log events.log; do

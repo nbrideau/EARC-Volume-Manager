@@ -129,12 +129,14 @@ Candidates, ranked best first:
 
 ## Exit criteria (before writing the real service)
 
-- [ ] H1/H2/H3/H4 decided (U1–U3)
-- [ ] Restore mechanism proven to make it quieter, from the app (U4)
-- [ ] Change-detection mechanism chosen (U5)
-- [ ] Reset scenarios and timings recorded (U6), restore race solved (U9)
-- [ ] Service survives boot and standby (U7)
-- [ ] OSD method chosen (U8)
+All met on the first TV; see the results log.
+
+- [x] H1/H2/H3/H4 decided (U1–U3): H3, absolute volume
+- [x] Restore mechanism proven to make it quieter, from the app (U4): `adjustStreamVolume(ADJUST_LOWER)`, never `setStreamVolume` (U4b)
+- [x] Change-detection mechanism chosen (U5): `VOLUME_CHANGED_ACTION`
+- [x] Reset scenarios and timings recorded (U6), restore race solved (U9)
+- [x] Service survives boot and standby (U7): with the Hisense boot fix
+- [x] OSD method chosen (U8): accessibility overlay, then app overlay, then toast
 
 ## Results log
 
@@ -163,6 +165,10 @@ Candidates, ranked best first:
 | 2026-12-04 | U7 | Power cycle with HiPerf logging: **blocked**; HiPerf log confirms `[VtInterceptApp] intercept 3rd app.processName: io.github.nbrideau.earcvolume(broadcast) before boot_completed` (~3900 times, for at least 2 min). The allowed-list load message never appears, although the package is in `allowed_self_launch_3rd_packages`, so the Device Assistant toggle has no effect at boot on this firmware. DAC lowered 100 → 31 manually. The amp's analog master is at 15 %, which caps the risk | Choose a bypass: `persist.vt.hi_intercept_proc=0` (global) or a package name matching the code's exemption list |
 | 2026-12-04 | U7 | Same boot, checked later: the block is **time-limited**. `VtUniversalBatchStartProc.bootServiceRunnable` clears `persist.vt.hi_interce_after_launcher` at `mTime:300` (about 5 min after boot), and the app then started by itself (`BOOT_COMPLETED` at 10:48:11, settled at 31). Turbo mode (`persist.sys.hi_perf_mode`, the only setting Device Assistant writes for it) is not read by `intercept3rdProc` or the boot timer | Auto start works, but 5 min late; the DAC sits at 100 until then. Turbo mode ruled out by code |
 | 2026-12-04 | U7 | Power cycle with `persist.vt.hi_intercept_proc=0` (set by the user over ADB; it persisted): **pass**. No interceptions, no start failures. `LOCKED_BOOT_COMPLETED` at 10:52:33, service up at 10:52:53, DAC reported 100 → 11 presses → 31 at 10:53:00 (about 7 s after the service started), settled 10:53:07. HiPerf debug logging turned back off | **Pass.** Requires `persist.vt.hi_intercept_proc=0` on this Hisense firmware |
+| 2026-12-04 | U6/U7/U9 re-run (Phase 1 build) | Long standby: DAC 100, one batch of **12** presses → **25** (target 31), check OK. Short standby: fake 100 ignored, no presses. Power cycle: app started 25 s after boot (not late; boot detection ✓), 12 presses → 31, OK | **Undershoot.** The step was learned only from the 1-press test restore (31 → 25 = 6.0; the real PS100 step is 6.25, floored). Planning `ceil((c−t−0.5)/s)` gave 12 instead of 11. The power cycle hit 31 only because the DAC dropped one press. Fixed: learning weighted by presses (a 12-press batch counts 12× a probe), and planning `floor((c−t+0.5)/s)`, so a slightly-off estimate lands a step above and a correction follows. Also seen: `LOCKED_BOOT_COMPLETED` at +26 s, but the service started at +42 s (DAC at 100 meanwhile; the earlier U7 pass shows the same ~20 s gap). |
+| 2026-12-04 | U6/U9 (step fix) | Long standby: DAC 100 at screen on 13:38:29; ARC added at +5.4 s and again at +7.1 s (route flap); **11 presses** from +8.7 s; `batch: 11 press(es) moved 100 -> 31: OK` at +17 s; settled at **31** at +20 s. Step 6.00 → 6.21 | **Pass.** On target, no correction batch needed, no dropped presses this time |
+| 2026-12-04 | U11 | `SYSTEM_ALERT_WINDOW` reset to `default`, accessibility service bound: volume keys on the home screen still showed "Volume 25" / "31". The topmost window was the app's with `appop=NONE`, i.e. the accessibility overlay, not `TYPE_APPLICATION_OVERLAY`. Grant restored afterwards | **Pass.** The display needs no adb grant when the accessibility service is on |
+| 2026-12-04 | Phase 2 UI | Paused state injected into prefs (2 strikes + NO_EFFECT reason): setup screen showed ✗ "Paused: …", "Run Test restore below", **Resume** focused. Resume cleared the reason and strikes and restarted the service | **Pass.** Gotcha: `am force-stop` removes the app's accessibility service from `enabled_accessibility_services`, so the display silently falls back. Re-enable it with `settings put secure enabled_accessibility_services io.github.nbrideau.earcvolume/io.github.nbrideau.earcvolume.VolumeKeyService` (and `accessibility_enabled 1`) |
 | 2026-12-04 | — | This TV only logs errors by default (`log.tag=E`). Enable app logs with `setprop persist.log.tag.EarcVolume V` | Log tag can't contain spaces |
 | 2026-12-04 | — | Set CEC history to 1000 (`cmd hdmi_control history_size set 1000`) to capture a full standby/wake cycle | Resets on reboot |
 | 2026-12-04 | U11 | Accessibility service bound and connected, but **received no volume keys** (0 of ~30 presses). `dumpsys audio`: every press is `adjustSuggestedStreamVolume(… flags:0x1005) from android/WindowManager`, i.e. `PhoneWindowManager` handles TV volume keys itself (`dispatchDirectAudioEvent`) and doesn't pass them to apps, and `AccessibilityInputFilter` skips keys not passed to apps. Report lag: ~0.2 s for a single press, up to ~3 s while pressing quickly or holding | **Fail** for instant key feedback on this TV. The service still gives an overlay window without the adb grant; boot-start test still open |
@@ -205,7 +211,7 @@ API, or a host-side ADB daemon sending `input keyevent`.
 **U11 — Accessibility service: key events and boot start 👤 + 🤖**
 - Enable "eARC Volume display" in Settings → Accessibility (button in the app).
 - ~~Volume keys reach the service~~: **failed**, see results log. Key filtering shelved.
-- Check the OSD shows over other apps without `SYSTEM_ALERT_WINDOW`
-  (`appops set … SYSTEM_ALERT_WINDOW default`).
+- ~~Check the OSD shows over other apps without `SYSTEM_ALERT_WINDOW`
+  (`appops set … SYSTEM_ALERT_WINDOW default`)~~: **passed**, see results log.
 - Power cycle with `persist.vt.hi_intercept_proc` back at `1`: does the accessibility bind
   start the app before the 5-minute Hisense block ends?

@@ -28,7 +28,8 @@ ARC.
    100 before asking the amp for its real level. The app ignores readings until the link
    has settled.
 4. **Presses volume-down** for you, in small batches, the same way your remote does, until
-   the level is back at or just below your saved level. It never sets a level directly:
+   the level is back at your saved level (or, if the amp's steps don't line up with it,
+   just below). It never sets a level directly:
    some amps acknowledge that command and then ignore it.
 5. **Checks every batch.** It measures how far one press moves your amp ("step size") and
    checks each batch moved about that much. If presses don't move the reading, the TV is

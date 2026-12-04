@@ -22,13 +22,43 @@ public class StepModelTest {
     }
 
     @Test
-    public void knownStepLandsAtOrJustBelowTarget() {
+    public void knownStepLandsOnTarget() {
         StepModel m = new StepModel(PS100, 3, 6);
         int presses = m.plan(100, 31);
         assertEquals(11, presses); // the TEST_PLAN U7 restore: 100 -> 31 in 11 presses
-        int reported = (int) Math.floor(100 - presses * PS100); // the TV floors: 93.75 -> 93
-        assertTrue(reported <= 31 && reported > 31 - PS100);
-        assertEquals(1, m.plan(32, 31));
+        assertEquals(31, (int) Math.floor(100 - presses * PS100)); // the TV floors: 31.25 -> 31
+        assertEquals(1, m.plan(37, 31));
+        assertEquals(1, m.plan(32, 31)); // always at least 1 while above
+    }
+
+    /** A slightly low estimate must not overshoot: the app can't raise the volume back. */
+    @Test
+    public void lowEstimateLandsAboveThenCorrects() {
+        StepModel m = new StepModel(6.0, 1, 1, 6); // from a 1-press test that read 31 -> 25
+        assertEquals(11, m.plan(100, 31)); // ceil planning sent 12: 100 -> 25
+        StepModel high = new StepModel(6.6, 3, 24, 6);
+        int n = high.plan(100, 31);
+        assertEquals(10, n);
+        int landed = (int) Math.floor(100 - n * PS100); // 37
+        assertEquals(1, high.plan(landed, 31));
+    }
+
+    /** Replays the 2026-12-04 wake and power-cycle log with the fixed model. */
+    @Test
+    public void replayU6Rerun() {
+        StepModel m = new StepModel();
+        m.learn(6, 1);                      // test restore: 31 -> 25
+        assertEquals(6.0, m.step, 1e-9);
+        m.learn(75, 12);                    // long sleep: 12 presses, 100 -> 25
+        assertEquals(81.0 / 13, m.step, 1e-9); // 6.23, not (6 + 6.25) / 2 weighted as equals
+        assertEquals(11, m.plan(100, 31));
+        // Power cycle: one of 11 presses lost, 100 -> 37, then a 1-press correction.
+        assertEquals(StepModel.Result.OK, m.check(100, 37, 11));
+        m.learn(63, 11);
+        assertEquals(1, m.plan(37, 31));
+        m.learn(6, 1);
+        assertEquals(11, m.plan(100, 31));
+        assertEquals(StepModel.MAX_HISTORY_PRESSES, m.weight);
     }
 
     @Test
@@ -39,7 +69,7 @@ public class StepModelTest {
         assertEquals(7.0, m.step, 1e-9);
         assertEquals(StepModel.Result.OK, m.check(93, 31, 10));
         m.learn(62, 10);
-        assertEquals((7.0 + 6.2) / 2, m.step, 1e-9);
+        assertEquals((7.0 + 62) / 11, m.step, 1e-9); // weighted by presses
     }
 
     @Test
@@ -112,10 +142,13 @@ public class StepModelTest {
 
     @Test
     public void learnClampsAndWeightsHistory() {
-        StepModel m = new StepModel(6.0, 10, 6);
+        StepModel m = new StepModel(6.0, 10, 24, 6);
         m.learn(7, 1);
-        assertEquals((6.0 * 4 + 7) / 5, m.step, 1e-9);
+        assertEquals((6.0 * 24 + 7) / 25, m.step, 1e-9);
         assertEquals(11, m.samples);
+        assertEquals(24, m.weight);
+        StepModel legacy = new StepModel(6.13, 2, 6); // stored before weights: 1 press per batch
+        assertEquals(2, legacy.weight);
         StepModel z = new StepModel();
         z.learn(200, 1);
         assertEquals(StepModel.MAX_STEP, z.step, 1e-9);
