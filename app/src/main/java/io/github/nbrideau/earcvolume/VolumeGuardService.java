@@ -19,7 +19,6 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.util.Log;
 
 import androidx.core.content.ContextCompat;
 
@@ -39,7 +38,6 @@ import java.util.List;
  * flaps for ~5 s afterwards.
  */
 public class VolumeGuardService extends Service {
-    private static final String TAG = "EarcVolume";
     private static final String CHANNEL = "guard";
 
     private static final String ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION";
@@ -146,7 +144,8 @@ public class VolumeGuardService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForegroundCompat();
-        Log.i(TAG, "service start; saved=" + saved());
+        EventLog.i("service start; saved=" + saved() + " current=" + current()
+                + " interactive=" + power.isInteractive() + " arc=" + routeIsArc());
         // Say "Restoring" only for the start that follows a boot (BootReceiver, accessibility
         // bind, or a manual launch while the Hisense boot block held us off). Opening the app
         // later still runs a silent restore.
@@ -158,6 +157,7 @@ public class VolumeGuardService extends Service {
 
     @Override
     public void onDestroy() {
+        EventLog.w("service destroyed");
         if (instance == this) instance = null;
         unregisterReceiver(receiver);
         audio.unregisterAudioDeviceCallback(deviceCallback);
@@ -178,10 +178,12 @@ public class VolumeGuardService extends Service {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                EventLog.i("screen off; current=" + current());
                 setState(State.ARMED, "screen off");
                 osd.hide();
                 restoringShown = false;
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                EventLog.i("screen on; current=" + current());
                 awaitingArcAdd = true;
                 startRestore("screen on", true);
             } else if (ACTION_VOLUME_CHANGED.equals(action)
@@ -196,6 +198,7 @@ public class VolumeGuardService extends Service {
         @Override
         public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
             if (!containsArc(added)) return;
+            EventLog.d("ARC added; current=" + current() + " interactive=" + power.isInteractive());
             lastArcAddedAt = SystemClock.elapsedRealtime();
             awaitingArcAdd = false;
             if (power.isInteractive()) startRestore("ARC added", false);
@@ -203,6 +206,7 @@ public class VolumeGuardService extends Service {
 
         @Override
         public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
+            if (containsArc(removed)) EventLog.d("ARC removed; state=" + state);
             // Route flaps during reconnect; only arm if we were tracking.
             if (containsArc(removed) && state == State.TRACKING) setState(State.ARMED, "ARC removed");
         }
@@ -213,20 +217,21 @@ public class VolumeGuardService extends Service {
         if (now < 0 || !routeIsArc()) return;
         switch (state) {
             case RESTORING:
+                EventLog.d("report " + prev + "->" + now + " while restoring");
                 restoreTick(); // react immediately instead of waiting for the next poll
                 break;
             case ARMED:
-                Log.d(TAG, "ignored change " + prev + "->" + now + " while armed");
+                EventLog.d("ignored change " + prev + "->" + now + " while armed");
                 break;
             case TRACKING:
                 if (prev >= 0 && now - prev > JUMP_LIMIT && now > saved()) {
-                    Log.w(TAG, "jump " + prev + "->" + now + " looks like a DAC reset");
+                    EventLog.w("jump " + prev + "->" + now + " looks like a DAC reset");
                     startRestore("jump", false);
                     return;
                 }
                 if (now != saved()) {
                     store.setSaved(now);
-                    Log.i(TAG, "learned volume " + now);
+                    EventLog.i("learned volume " + now);
                 }
                 osd.show(now, max());
                 break;
@@ -247,7 +252,7 @@ public class VolumeGuardService extends Service {
             // overlap. Restarting would discard the count of presses still in flight and
             // recompute from a stale index, overshooting (TEST_PLAN, 3rd wake test).
             restoreDeadlineExtendedAt = SystemClock.elapsedRealtime();
-            Log.d(TAG, "already restoring; ignoring trigger: " + why);
+            EventLog.d("already restoring; ignoring trigger: " + why);
             return;
         }
         restoreStartedAt = SystemClock.elapsedRealtime();
@@ -300,6 +305,7 @@ public class VolumeGuardService extends Service {
             if (now - lastWriteAt < STEP_INTERVAL_MS) return;
             lastWriteAt = now;
             pendingSteps--;
+            EventLog.d("press down at " + current + "; " + pendingSteps + " left");
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0);
             stableSince = 0;
             return;
@@ -319,7 +325,7 @@ public class VolumeGuardService extends Service {
         if (current > target) {
             // Round up so we land at or just below the target, never above it.
             pendingSteps = Math.max(1, (int) Math.ceil((current - target - 1) / DAC_STEP));
-            Log.i(TAG, "restoring " + current + " -> " + target + ": " + pendingSteps + " step(s) down");
+            EventLog.i("restoring " + current + " -> " + target + ": " + pendingSteps + " step(s) down");
             stableSince = 0;
             return;
         }
@@ -352,13 +358,17 @@ public class VolumeGuardService extends Service {
     }
 
     private void setState(State next, String why) {
-        if (next != state) Log.i(TAG, state + " -> " + next + " (" + why + ")");
+        if (next != state) EventLog.i(state + " -> " + next + " (" + why + ")");
         state = next;
         if (next != State.RESTORING) handler.removeCallbacks(restoreLoop);
     }
 
     private int saved() {
         return store.getSaved(max());
+    }
+
+    private int current() {
+        return audio.getStreamVolume(AudioManager.STREAM_MUSIC);
     }
 
     private int max() {

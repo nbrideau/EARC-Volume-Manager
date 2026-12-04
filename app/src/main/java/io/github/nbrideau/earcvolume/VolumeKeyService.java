@@ -16,7 +16,6 @@ import android.view.accessibility.AccessibilityEvent;
  * accessibility services. See DESIGN.md, "Shelved: instant feedback from volume keys".
  */
 public class VolumeKeyService extends AccessibilityService {
-    private static final String TAG = "EarcVolume";
 
     /** Set while the system has this service bound. Main thread only. */
     static VolumeKeyService instance;
@@ -24,12 +23,12 @@ public class VolumeKeyService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         instance = this;
-        Log.i(TAG, "volume key service connected");
+        EventLog.i("volume key service connected");
         try {
             // May also be the earliest start after boot; harmless if already running.
             VolumeGuardService.start(this);
         } catch (RuntimeException e) {
-            Log.w(TAG, "could not start guard service from accessibility", e);
+            EventLog.w("could not start guard service from accessibility", e);
         }
     }
 
@@ -48,7 +47,7 @@ public class VolumeKeyService extends AccessibilityService {
     private void disconnect() {
         if (instance != this) return;
         instance = null;
-        Log.i(TAG, "volume key service disconnected");
+        EventLog.i("volume key service disconnected");
         VolumeGuardService guard = VolumeGuardService.instance;
         if (guard != null) guard.onOverlayHostLost();
     }

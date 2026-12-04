@@ -40,7 +40,6 @@ import android.widget.Toast;
  *  3. Toast.
  */
 final class VolumeOsd {
-    private static final String TAG = "EarcVolume";
     private static final long HIDE_DELAY_MS = 2500;
     /** Background opacity applied to the theme's surface colour (0-255). */
     private static final int BG_ALPHA = 0xD0;
@@ -82,7 +81,7 @@ final class VolumeOsd {
             attachedTo.removeViewImmediate(view);
         } catch (RuntimeException e) {
             // The accessibility service's window token dies with the service.
-            Log.w(TAG, "overlay remove failed", e);
+            EventLog.w("overlay remove failed", e);
         }
         attachedTo = null;
     }
@@ -117,7 +116,7 @@ final class VolumeOsd {
             handler.removeCallbacks(hide);
             if (autoHide) handler.postDelayed(hide, HIDE_DELAY_MS);
         } catch (RuntimeException e) {
-            Log.w(TAG, "overlay failed, using toast", e);
+            EventLog.w("overlay failed, using toast", e);
             attachedTo = null;
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
         }

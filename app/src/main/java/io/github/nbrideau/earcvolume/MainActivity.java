@@ -11,18 +11,17 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
-    private static final String TAG = "EarcVolume";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        Log.d(TAG, "onCreate");
+        EventLog.d("onCreate");
         findViewById(R.id.open_a11y).setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             } catch (ActivityNotFoundException e) {
-                Log.w(TAG, "no accessibility settings screen", e);
+                EventLog.w("no accessibility settings screen", e);
             }
         });
         VolumeGuardService.start(this);

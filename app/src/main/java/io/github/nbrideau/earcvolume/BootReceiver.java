@@ -9,7 +9,7 @@ import android.util.Log;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        Log.i("EarcVolume", "BootReceiver: " + intent.getAction());
+        EventLog.i("BootReceiver: " + intent.getAction());
         VolumeGuardService.start(context);
     }
 }
