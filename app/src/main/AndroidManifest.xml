@@ -40,6 +40,21 @@
                 android:value="Restores a safe HDMI ARC/eARC amplifier volume after the TV wakes or the amplifier reconnects." />
         </service>
 
+        <!-- Optional: instant OSD on volume keys + overlay without adb. User enables it in
+             Settings > Accessibility. Observes keys only; never consumes them. -->
+        <service
+            android:name=".VolumeKeyService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/volume_key_service" />
+        </service>
+
         <receiver
             android:name=".BootReceiver"
             android:directBootAware="true"

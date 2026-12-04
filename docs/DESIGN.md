@@ -89,7 +89,23 @@ So "100 %" could mean any of these:
 5. **Track:** any user-driven change (not during the restore window) updates `saved`.
    That includes changes to a *lower* level, so we learn the user's preference.
    Clamp to the ceiling (G4).
-6. **Display:** on each change, show a transient overlay: `eARC  ▮▮▮▮▯▯▯▯▯▯  12`.
+6. **Display:** see *On-screen display* below.
+
+### On-screen display
+
+Bottom centre, black background, everything else white (text, bar outline and fill,
+icon). The icon is on the left: a Material Icons volume glyph (up / down / off by level).
+The text is centred in the window.
+
+The OSD always shows the **target** volume, never the intermediate levels the app
+passes through to reach it:
+
+- **Launch** (boot, app opened, update): `Restoring to 31` stays up until the restore
+  settles, then becomes `Volume 31` and fades. Wake/reconnect restores show the same
+  thing, but only when they actually need to step the DAC down.
+- **Volume keys:** the reported level is shown. About 0.2 s behind a single press, up to
+  ~3 s behind when pressing quickly or holding a key. Showing the target instead needs
+  the key presses, which this TV doesn't give apps; see *Shelved* below.
 
 ### Safety rules
 
@@ -110,7 +126,8 @@ So "100 %" could mean any of these:
 | `RECEIVE_BOOT_COMPLETED` | Start after boot | Manifest (normal) |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Stay alive in background | Manifest. `specialUse` is still allowed from `BOOT_COMPLETED` on Android 15+, but `mediaPlayback` is not. |
 | `MODIFY_AUDIO_SETTINGS` | Volume control | Manifest (normal) |
-| `SYSTEM_ALERT_WINDOW` | On-screen volume overlay | `adb shell appops set io.github.nbrideau.earcvolume SYSTEM_ALERT_WINDOW allow` (Google TV often hides the settings toggle) |
+| `BIND_ACCESSIBILITY_SERVICE` (optional) | Overlay window with no adb grant; maybe an earlier start after boot (U11) | User enables "eARC Volume display" in Settings → Accessibility (the app has a button for it) |
+| `SYSTEM_ALERT_WINDOW` | On-screen volume overlay, if the accessibility service is off | `adb shell appops set io.github.nbrideau.earcvolume SYSTEM_ALERT_WINDOW allow` (Google TV often hides the settings toggle) |
 | `POST_NOTIFICATIONS` | FGS notification (mostly invisible on TV) | `adb shell pm grant … android.permission.POST_NOTIFICATIONS` |
 | *(maybe)* `WRITE_SECURE_SETTINGS` | Only if a vendor/CEC setting must be flipped | `adb shell pm grant …` — avoid unless testing shows it's needed |
 
@@ -132,6 +149,110 @@ name containing `.google.` or `com.hisense.`, which the hook always exempts.
 
 Battery optimisation exemption is likely needed so standby doesn't kill the service:
 `adb shell dumpsys deviceidle whitelist +io.github.nbrideau.earcvolume`.
+
+## Planned
+
+- **eARC compatibility.** This TV runs the link as ARC (`mEarcStatus: 2`). The code
+  already accepts `TYPE_HDMI_EARC` routes, but nothing has been tested on a real eARC
+  link: timings, volume behaviour (full vs. absolute) and step size may differ.
+- **Startup without adb.** Asking someone who doesn't want their ears blown out to run
+  `setprop persist.vt.hi_intercept_proc 0` is a bit much. Options to test:
+  1. ~~The accessibility service~~: **ruled out**. The Hisense hook blocks its bind at
+     boot as well (TEST_PLAN, U11).
+  2. A package name the hook always exempts (`.google.` / `com.hisense.`). Works, but
+     it's a hack.
+  3. If neither works, the app could at least detect the block and walk the user through
+     the one-time command.
+
+## Shelved: instant feedback from volume keys
+
+**Idea:** show the *target* volume the moment a key is pressed, instead of the DAC's
+reports, which lag up to ~3 s when pressing quickly or holding a key. The accessibility
+service would observe (never consume) volume keys and step a predicted target by one DAC
+level per press, then correct it once keys and reports had been quiet for 2.5 s.
+
+**Why shelved:** on this Hisense TV the window manager handles volume keys itself
+(`adjustSuggestedStreamVolume … from android/WindowManager`) and doesn't pass them to
+apps, so `AccessibilityInputFilter` never delivers them. 0 of ~30 presses arrived
+(TEST_PLAN, U11). It may work on TVs that do pass volume keys to apps.
+
+**To re-enable:** add `android:accessibilityFlags="flagRequestFilterKeyEvents"` and
+`android:canRequestFilterKeyEvents="true"` to `res/xml/volume_key_service.xml` (this
+makes Android's "can observe your actions" warning stronger), and restore the code below.
+Each press also produced ~2 `adjustSuggestedStreamVolume` calls per DAC step on this TV,
+so check how many calls make one step before trusting the prediction.
+
+`VolumeKeyService`:
+
+```java
+    @Override
+    protected boolean onKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                VolumeGuardService guard = VolumeGuardService.instance;
+                if (guard != null) guard.onVolumeKey(code == KeyEvent.KEYCODE_VOLUME_UP);
+            }
+        }
+        return false; // never consume
+    }
+```
+
+`VolumeGuardService` (plus fields `int keyTarget = -1; long lastKeyAt;`, constant
+`DAC_LEVELS = 16`; reset `keyTarget = -1` on screen off, jump and restore start; and in
+`onVolumeChanged` TRACKING, call `scheduleReconcile()` instead of `osd.show(now, …)`
+while `keyTarget >= 0`):
+
+```java
+    /** Called by {@link VolumeKeyService} on every volume key down, before the TV acts on it. */
+    void onVolumeKey(boolean up) {
+        Log.d(TAG, "volume key " + (up ? "up" : "down") + " in " + state);
+        if (state != State.TRACKING || !routeIsArc()) return;
+        int base = keyTarget >= 0 ? keyTarget : audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+        int level = Math.max(0, Math.min(DAC_LEVELS, toLevel(base) + (up ? 1 : -1)));
+        keyTarget = Math.min(max(), fromLevel(level));
+        lastKeyAt = SystemClock.elapsedRealtime();
+        Log.d(TAG, "key target " + keyTarget);
+        osd.show(keyTarget, max());
+        scheduleReconcile();
+    }
+
+    private void scheduleReconcile() {
+        handler.removeCallbacks(reconcile);
+        handler.postDelayed(reconcile, SETTLE_MS);
+    }
+
+    /**
+     * Once keys and reports have both been quiet for SETTLE_MS, the reported level is the
+     * DAC's real one. If a press was lost (or a held key repeated differently than we
+     * counted) correct the display to it.
+     */
+    private final Runnable reconcile = new Runnable() {
+        @Override
+        public void run() {
+            if (keyTarget < 0) return;
+            long quietFor = SystemClock.elapsedRealtime() - Math.max(lastKeyAt, lastVolumeEventAt);
+            if (quietFor < SETTLE_MS) {
+                handler.postDelayed(this, SETTLE_MS - quietFor);
+                return;
+            }
+            int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            if (current != keyTarget) {
+                Log.i(TAG, "key target " + keyTarget + " settled at " + current);
+                if (state == State.TRACKING && osd.isShowing()) osd.show(current, max());
+            }
+            keyTarget = -1;
+        }
+    };
+
+    private static int toLevel(int volume) {
+        return (int) Math.round(volume / DAC_STEP);
+    }
+
+    private static int fromLevel(int level) {
+        return (int) Math.floor(level * DAC_STEP);
+    }
+```
 
 ## Fallback plans
 

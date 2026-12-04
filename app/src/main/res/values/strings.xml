@@ -2,4 +2,9 @@
     <string name="app_name">eARC Volume</string>
     <string name="channel_guard">Volume guard</string>
     <string name="guard_running">Keeping ARC volume at your saved level</string>
+    <string name="osd_volume">Volume %1$d</string>
+    <string name="osd_restoring">Restoring to %1$d</string>
+    <string name="a11y_label">eARC Volume display</string>
+    <string name="a11y_description">Lets eARC Volume show its volume display over other apps. It does not read your screen or your key presses.</string>
+    <string name="open_a11y_settings">Open accessibility settings</string>
 </resources>

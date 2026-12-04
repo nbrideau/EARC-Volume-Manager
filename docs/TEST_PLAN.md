@@ -161,6 +161,8 @@ Candidates, ranked best first:
 | 2026-12-04 | U7 | Power cycle with `persist.vt.hi_intercept_proc=0` (set by the user over ADB; it persisted): **pass**. No interceptions, no start failures. `LOCKED_BOOT_COMPLETED` at 10:52:33, service up at 10:52:53, DAC reported 100 → 11 presses → 31 at 10:53:00 (about 7 s after the service started), settled 10:53:07. HiPerf debug logging turned back off | **Pass.** Requires `persist.vt.hi_intercept_proc=0` on this Hisense firmware |
 | 2026-12-04 | — | This TV only logs errors by default (`log.tag=E`). Enable app logs with `setprop persist.log.tag.EarcVolume V` | Log tag can't contain spaces |
 | 2026-12-04 | — | Set CEC history to 1000 (`cmd hdmi_control history_size set 1000`) to capture a full standby/wake cycle | Resets on reboot |
+| 2026-12-04 | U11 | Accessibility service bound and connected, but **received no volume keys** (0 of ~30 presses). `dumpsys audio`: every press is `adjustSuggestedStreamVolume(… flags:0x1005) from android/WindowManager`, i.e. `PhoneWindowManager` handles TV volume keys itself (`dispatchDirectAudioEvent`) and doesn't pass them to apps, and `AccessibilityInputFilter` skips keys not passed to apps. Report lag: ~0.2 s for a single press, up to ~3 s while pressing quickly or holding | **Fail** for instant key feedback on this TV. The service still gives an overlay window without the adb grant; boot-start test still open |
+| 2026-12-04 | U11 | Power cycle with `persist.vt.hi_intercept_proc=1` and the accessibility service enabled: **blocked**. `dumpsys accessibility` showed the service in `Binding services` but never `Bound`; ~3100 `Failure starting process` in 2 min; DAC at 100 from 11:17:40. Opened the app by hand at 11:19:49 → settled at 25 at 11:20:02. Property set back to 0. (With the property at 0, the previous boot bound the service at the same moment as `LOCKED_BOOT_COMPLETED`.) | **Fail.** The Hisense hook blocks accessibility binds too; it is not a startup fix |
 
 ### Follow-up tests added after Phase 0
 
@@ -195,3 +197,11 @@ The debug build tries each of these once, downward only, and logs the CEC result
 4. `setStreamVolume(STREAM_MUSIC, current-6, FLAG_SHOW_UI)` (an app may differ from the shell)
 If none works, the fallback is an AccessibilityService (cannot inject keys, so this is unlikely), the amp's network
 API, or a host-side ADB daemon sending `input keyevent`.
+
+**U11 — Accessibility service: key events and boot start 👤 + 🤖**
+- Enable "eARC Volume display" in Settings → Accessibility (button in the app).
+- ~~Volume keys reach the service~~: **failed**, see results log. Key filtering shelved.
+- Check the OSD shows over other apps without `SYSTEM_ALERT_WINDOW`
+  (`appops set … SYSTEM_ALERT_WINDOW default`).
+- Power cycle with `persist.vt.hi_intercept_proc` back at `1`: does the accessibility bind
+  start the app before the 5-minute Hisense block ends?

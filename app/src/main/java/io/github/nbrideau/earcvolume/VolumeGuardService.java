@@ -89,6 +89,9 @@ public class VolumeGuardService extends Service {
     /** After screen-on, wait this long for an ARC-added event before trusting readings anyway. */
     private static final long ARC_ADD_WAIT_MS = 8000;
 
+    /** Set while the service is running. Main thread only. */
+    static VolumeGuardService instance;
+
     enum State { TRACKING, ARMED, RESTORING }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -101,7 +104,6 @@ public class VolumeGuardService extends Service {
     private long restoreStartedAt;
     private long restoreDeadlineExtendedAt;
     private long stableSince;
-    private boolean restoredSomething;
     private long lastWriteAt;
     private long lastVolumeEventAt;
     private int lastSeenVolume = -1;
@@ -109,6 +111,8 @@ public class VolumeGuardService extends Service {
     private int pendingSteps;
     private long lastArcAddedAt;
     private boolean awaitingArcAdd;
+    /** The OSD is showing "Restoring"; replace it with the volume when the restore ends. */
+    private boolean restoringShown;
 
     static void start(Context context) {
         ContextCompat.startForegroundService(context, new Intent(context, VolumeGuardService.class));
@@ -121,6 +125,7 @@ public class VolumeGuardService extends Service {
         power = getSystemService(PowerManager.class);
         store = new VolumeStore(this);
         osd = new VolumeOsd(this);
+        instance = this;
 
         IntentFilter f = new IntentFilter();
         f.addAction(ACTION_VOLUME_CHANGED);
@@ -135,12 +140,14 @@ public class VolumeGuardService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForegroundCompat();
         Log.i(TAG, "service start; saved=" + saved());
-        if (power.isInteractive()) startRestore("service start");
+        // Launch (boot, app opened, update): always say we're restoring, then show the level.
+        if (power.isInteractive()) startRestore("service start", true);
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        if (instance == this) instance = null;
         unregisterReceiver(receiver);
         audio.unregisterAudioDeviceCallback(deviceCallback);
         handler.removeCallbacksAndMessages(null);
@@ -162,9 +169,10 @@ public class VolumeGuardService extends Service {
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 setState(State.ARMED, "screen off");
                 osd.hide();
+                restoringShown = false;
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 awaitingArcAdd = true;
-                startRestore("screen on");
+                startRestore("screen on", false);
             } else if (ACTION_VOLUME_CHANGED.equals(action)
                     && intent.getIntExtra(EXTRA_STREAM_TYPE, -1) == AudioManager.STREAM_MUSIC) {
                 onVolumeChanged(intent.getIntExtra(EXTRA_PREV_VALUE, -1),
@@ -179,7 +187,7 @@ public class VolumeGuardService extends Service {
             if (!containsArc(added)) return;
             lastArcAddedAt = SystemClock.elapsedRealtime();
             awaitingArcAdd = false;
-            if (power.isInteractive()) startRestore("ARC added");
+            if (power.isInteractive()) startRestore("ARC added", false);
         }
 
         @Override
@@ -202,21 +210,27 @@ public class VolumeGuardService extends Service {
             case TRACKING:
                 if (prev >= 0 && now - prev > JUMP_LIMIT && now > saved()) {
                     Log.w(TAG, "jump " + prev + "->" + now + " looks like a DAC reset");
-                    startRestore("jump");
+                    startRestore("jump", false);
                     return;
                 }
                 if (now != saved()) {
                     store.setSaved(now);
                     Log.i(TAG, "learned volume " + now);
                 }
-                osd.show(now, max(), null);
+                osd.show(now, max());
                 break;
         }
     }
 
+    /** The accessibility overlay window went away with its service. */
+    void onOverlayHostLost() {
+        osd.hide();
+    }
+
     // --- restore loop -------------------------------------------------------------------
 
-    private void startRestore(String why) {
+    private void startRestore(String why, boolean announce) {
+        if (announce) showRestoring();
         if (state == State.RESTORING) {
             // Screen-on, ARC-added (repeats on every ~100 ms route drop) and jump triggers
             // overlap. Restarting would discard the count of presses still in flight and
@@ -228,7 +242,6 @@ public class VolumeGuardService extends Service {
         restoreStartedAt = SystemClock.elapsedRealtime();
         restoreDeadlineExtendedAt = restoreStartedAt;
         stableSince = 0;
-        restoredSomething = false;
         pendingSteps = 0;
         setState(State.RESTORING, why);
         handler.removeCallbacks(restoreLoop);
@@ -247,7 +260,9 @@ public class VolumeGuardService extends Service {
     private void restoreTick() {
         long now = SystemClock.elapsedRealtime();
         if (now - restoreDeadlineExtendedAt > RESTORE_MAX_MS) {
-            setState(routeIsArc() ? State.TRACKING : State.ARMED, "restore timeout");
+            boolean arc = routeIsArc();
+            setState(arc ? State.TRACKING : State.ARMED, "restore timeout");
+            endRestoringDisplay(arc ? audio.getStreamVolume(AudioManager.STREAM_MUSIC) : -1);
             return;
         }
         // Track when the reading last moved, on every tick, so the stability checks below
@@ -276,7 +291,6 @@ public class VolumeGuardService extends Service {
             lastWriteAt = now;
             pendingSteps--;
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0);
-            restoredSomething = true;
             stableSince = 0;
             return;
         }
@@ -296,6 +310,7 @@ public class VolumeGuardService extends Service {
             // Round up so we land at or just below the target, never above it.
             pendingSteps = Math.max(1, (int) Math.ceil((current - target - 1) / DAC_STEP));
             Log.i(TAG, "restoring " + current + " -> " + target + ": " + pendingSteps + " step(s) down");
+            showRestoring();
             stableSince = 0;
             return;
         }
@@ -303,8 +318,22 @@ public class VolumeGuardService extends Service {
             stableSince = now;
         } else if (now - stableSince >= RESTORE_STABLE_MS) {
             setState(State.TRACKING, "restore settled at " + current);
-            if (restoredSomething) osd.show(current, max(), "(restored)");
+            endRestoringDisplay(current);
         }
+    }
+
+    private void showRestoring() {
+        if (restoringShown) return;
+        restoringShown = true;
+        osd.showRestoring(saved(), max());
+    }
+
+    /** Swap "Restoring" for the final level, or hide it if there is none (volume < 0). */
+    private void endRestoringDisplay(int volume) {
+        if (!restoringShown) return;
+        restoringShown = false;
+        if (volume >= 0) osd.show(volume, max());
+        else osd.hide();
     }
 
     // --- helpers ------------------------------------------------------------------------
