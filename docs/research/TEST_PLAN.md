@@ -178,6 +178,9 @@ All met on the first TV; see the results log.
 | 2026-12-04 | — | Set CEC history to 1000 (`cmd hdmi_control history_size set 1000`) to capture a full standby/wake cycle | Resets on reboot |
 | 2026-12-04 | U11 | Accessibility service bound and connected, but **received no volume keys** (0 of ~30 presses). `dumpsys audio`: every press is `adjustSuggestedStreamVolume(… flags:0x1005) from android/WindowManager`, i.e. `PhoneWindowManager` handles TV volume keys itself (`dispatchDirectAudioEvent`) and doesn't pass them to apps, and `AccessibilityInputFilter` skips keys not passed to apps. Report lag: ~0.2 s for a single press, up to ~3 s while pressing quickly or holding | **Fail** for instant key feedback on this TV. The service still gives an overlay window without the adb grant; boot-start test still open |
 | 2026-12-04 | U11 | Power cycle with `persist.vt.hi_intercept_proc=1` and the accessibility service enabled: **blocked**. `dumpsys accessibility` showed the service in `Binding services` but never `Bound`; ~3100 `Failure starting process` in 2 min; DAC at 100 from 11:17:40. Opened the app by hand at 11:19:49 → settled at 25 at 11:20:02. Property set back to 0. (With the property at 0, the previous boot bound the service at the same moment as `LOCKED_BOOT_COMPLETED`.) | **Fail.** The Hisense hook blocks accessibility binds too; it is not a startup fix |
+| 2026-12-05 | U12 | `cmd hdmi_control setarc off` → output `speaker(2)` at 15 (ARC 50, saved 50). Two volume-down presses on the speakers: no app log line, no app window (only `VolumeDialogImpl`), saved still 50. Test restore: refused (toast), no `adjustStreamVolume` from the app in `dumpsys audio` after ARC went off. Opening the app started a restore that waited for ARC and timed out after 0 presses | **Pass**: nothing touched the speakers. Two findings, below the U12 steps |
+| 2026-12-05 | U12 | `setarc on` → `hdmi_arc(40000)` at 50, but the app logged no "ARC added", and a volume press logged `ignored change 50->43 while ARMED`. The ARC device seems to stay in the device list across `setarc off`/`on`, so no add/remove callback fires. Opening the app put it back to TRACKING | **Finding**: stuck in ARMED after a route switch with no device add (only via adb so far) |
+| 2026-12-05 | U12 | After the fixes: on the speakers, Test restore toast "Audio isn't going to an HDMI ARC/eARC device." (also while a restore waits). `setarc on` while ARMED: "media back on ARC … with no device-added event" 6 s later, settled at 50, 0 presses. `setarc off` fires no device-removed event either (the guard stays TRACKING, ignoring changes: safe). No app `adjustStreamVolume` since 15:09 | **Pass**. Also seen: `exit-info` shows the app SIGKILLed (status 9, importance 125, foreground service) ~60 s after it leaves the screen, all day, older builds too; the system restarts the service within 1 s. Probably the Hisense background cleaner |
 
 ### Follow-up tests added after Phase 0
 
@@ -220,3 +223,33 @@ API, or a host-side ADB daemon sending `input keyevent`.
   (`appops set … SYSTEM_ALERT_WINDOW default`)~~: **passed**, see results log.
 - Power cycle with `persist.vt.hi_intercept_proc` back at `1`: does the accessibility bind
   start the app before the 5-minute Hisense block ends?
+
+**U12 — Hands off the TV speakers 👤 + 🤖**
+**Requirement (from user, 2026-12-05):** the app must **never** change the volume of the
+TV's own speakers. It acts only when audio goes to an external HDMI ARC/eARC device.
+Switch the output to the TV speakers (TV sound settings, or switch the amp off so ARC
+drops), with `persist.log.tag.EarcVolume V` set, then:
+- Press volume up/down a few times. **Pass:** no OSD from the app, no "learned volume"
+  in the log, and the saved level unchanged.
+- Standby/wake and a reboot. **Pass:** no "restoring" log line, no presses, no
+  "Restoring to" OSD; the speaker level after wake is whatever the TV chose.
+- Run **Test restore** in the app. **Pass:** refused with "Audio isn't going to an HDMI
+  ARC/eARC device", no press sent.
+- Switch to the amp while a restore is waiting, and back to speakers mid-restore
+  (amp off during the presses). **Pass:** no press lands on the speaker route
+  (`dumpsys audio`: no `adjustStreamVolume` from the app while the output is the speaker).
+- Same checks with Bluetooth audio or headphones, if the TV has them.
+
+Run 2026-12-05 over adb (results log): volume presses, Test restore and the no-ARC wait
+**passed**. Still to do 👤: standby/wake and reboot on the speakers, the mid-restore
+switch (needs the amp level to differ from saved), Bluetooth/headphones. Findings:
+- ~~Test restore on the speakers says "Busy restoring the volume" (it checks the state,
+  ARMED, before the route)~~: **fixed**, the route is checked first.
+- ~~After `setarc on` the guard stayed ARMED (no device-added callback), so user volume
+  changes weren't learned until the app was opened~~: **fixed**, while armed with the
+  screen on it checks the route every 2 s (`ROUTE_POLL_MS`). Still to check 👤: the TV's
+  own sound-output setting.
+- ~~Android 8–12 (API < 33): `ArcRoute.current` falls back to "an ARC device is connected",
+  not "media is routed to it"~~: **fixed** by raising minSdk to 33 (Android 13). Older
+  Android has no public way to see the media route. Possible later, to support them:
+  probe the route with a silent `AudioTrack` and `getRoutedDevice()`.

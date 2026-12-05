@@ -23,7 +23,9 @@ you only want the number, turn that part off.
 
 ## Who it's for
 
-- Android TV / Google TV, Android 14 or newer is most likely to work.
+- Android TV / Google TV, **Android 13 or newer** (it won't install on older versions,
+  which can't tell an app whether sound goes to the amp or the TV speakers). Android 14 is
+  what it's been tested on.
 - Amplifier, soundbar or DAC on HDMI ARC or eARC (eARC untested so far).
 - The TV must report the amp's real volume (*absolute volume*). Many do, some don't, and
   both the number and the restore depend on it. The app's **Test restore** button tells

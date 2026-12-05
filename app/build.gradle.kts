@@ -22,7 +22,9 @@ android {
 
     defaultConfig {
         applicationId = "io.github.nbrideau.earcvolume"
-        minSdk = 26
+        // Android 13: the first with getAudioDevicesForAttributes, the only way to see whether
+        // media goes to the ARC amp or the TV speakers. The app never touches the speakers (U12).
+        minSdk = 33
         targetSdk = 36
         // Bump both for every release; the release workflow checks the tag is v<versionName>.
         versionCode = 2

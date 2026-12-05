@@ -107,6 +107,12 @@ final class VolumeGuard {
 
     /** Poll interval while restoring. */
     static final long RESTORE_TICK_MS = 200;
+    /**
+     * Armed with the screen on: how often to check whether media went back to ARC. Switching
+     * the output back (U12: {@code cmd hdmi_control setarc on}) can leave the ARC device
+     * connected throughout, so no device-added callback says so.
+     */
+    static final long ROUTE_POLL_MS = 2000;
     /** Level must stay put (nothing left to press) this long before we trust the route again. */
     static final long RESTORE_STABLE_MS = 3000;
     /** Give up restoring after this long (e.g. DAC switched off). */
@@ -324,6 +330,7 @@ final class VolumeGuard {
     void stop() {
         env.cancel(restoreLoop);
         env.cancel(testLoop);
+        env.cancel(routeWatch);
         osd.hide();
     }
 
@@ -592,10 +599,12 @@ final class VolumeGuard {
      */
     String startTest(Runnable listener) {
         if (state == State.TESTING) return "A test is already running.";
-        if (state != State.TRACKING) return "Busy restoring the volume. Try again in a few seconds.";
         if (!env.interactive()) return "The screen is off.";
+        // The route before the state: on the TV speakers the guard may be armed, or restoring
+        // (waiting for an ARC that isn't coming), and "busy" would send the user away to wait.
         Arc arc = env.arc();
         if (arc == null) return "Audio isn't going to an HDMI ARC/eARC device.";
+        if (state != State.TRACKING) return "Busy restoring the volume. Try again in a few seconds.";
         long now = env.now();
         if (!readingsTrusted(now) || now - lastSeenVolumeChangeAt < READING_STABLE_MS
                 || now - lastVolumeEventAt < SETTLE_MS) {
@@ -742,7 +751,26 @@ final class VolumeGuard {
         }
         state = next;
         if (next != State.RESTORING) env.cancel(restoreLoop);
+        env.cancel(routeWatch);
+        if (next == State.ARMED && env.interactive()) env.post(routeWatch, ROUTE_POLL_MS);
+        return;
     }
+
+    /** Armed with the screen on: picks up media going back to ARC with no device-added event. */
+    private final Runnable routeWatch = new Runnable() {
+        @Override
+        public void run() {
+            if (state != State.ARMED || !env.interactive()) return;
+            Arc arc = env.arc();
+            if (arc == null) {
+                env.post(this, ROUTE_POLL_MS);
+                return;
+            }
+            log.i("media back on " + arc.description + " with no device-added event");
+            onArcAdded(arc);
+            return;
+        }
+    };
 
     private int saved() {
         return store.getSaved(env.max());

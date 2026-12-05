@@ -1,10 +1,8 @@
 package io.github.nbrideau.earcvolume;
 
-import android.annotation.SuppressLint;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
-import android.os.Build;
 
 import java.util.List;
 
@@ -19,26 +17,24 @@ import java.util.List;
     Why is is TYPE_HDMI_EARC hardcoded and AudioDeviceInfo.TYPE_HDMI_ARC not?
 */
 final class ArcRoute {
-    /**
-     * {@link AudioDeviceInfo#TYPE_HDMI_EARC} arrived in API 31 (minSdk is 26). It's a
-     * compile-time constant, so javac copies the value in and older Androids never look it up;
-     * lint flags it anyway (InlinedApi). An older Android simply never reports this type.
-     */
-    @SuppressLint("InlinedApi")
+    /** {@link AudioDeviceInfo#TYPE_HDMI_EARC} (API 31; minSdk 33 has it). */
     static final int TYPE_HDMI_EARC = AudioDeviceInfo.TYPE_HDMI_EARC;
 
     private ArcRoute() {}
 
-    /** The ARC/eARC device media is routed to, or null if media isn't on ARC/eARC. */
+    /**
+     * The ARC/eARC device media is routed to, or null if media isn't on ARC/eARC. The route,
+     * not the list of connected outputs: an amplifier on ARC stays listed while the TV
+     * speakers play, and the app must never press their volume (U12). This is why minSdk is
+     * 33 (Android 13).
+     */
     static AudioDeviceInfo current(AudioManager audio) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            AudioAttributes media = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA).build();
-            List<AudioDeviceInfo> devs = audio.getAudioDevicesForAttributes(media);
-            return find(devs.toArray(new AudioDeviceInfo[0]));
-        }
-        return find(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS));
+        AudioAttributes media = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA).build();
+        List<AudioDeviceInfo> devs = audio.getAudioDevicesForAttributes(media);
+        return find(devs.toArray(new AudioDeviceInfo[0]));
     }
+
 
     static AudioDeviceInfo find(AudioDeviceInfo[] devices) {
         for (AudioDeviceInfo d : devices) {
@@ -69,9 +65,8 @@ final class ArcRoute {
                 + (addr == null || addr.isEmpty() ? "" : " addr=" + addr) + " id=" + d.getId();
     }
 
-    /** The device's address, or "" before Android 9, which has no {@code getAddress()}. */
     private static String address(AudioDeviceInfo d) {
-        return Build.VERSION.SDK_INT >= 28 ? d.getAddress() : "";
+        return d.getAddress();
     }
 
     /** The plain-Java view of an ARC output for {@link VolumeGuard}, or null. */

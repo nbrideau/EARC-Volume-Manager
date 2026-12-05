@@ -553,6 +553,54 @@ public class VolumeGuardTest {
         assertFalse(osd.calls.toString(), osd.showedRestoring(31));
     }
 
+    /** U12: on the TV speakers the test says why it can't run, and presses nothing. */
+    @Test
+    public void testRestoreOnTheSpeakersNamesTheRoute() {
+        running(HOUR, 31, 31, learned());
+        tv.arcRemoved();
+        tv.runFor(5_000);
+        assertEquals(VolumeGuard.State.ARMED, guard.state());
+        assertEquals("Audio isn't going to an HDMI ARC/eARC device.", guard.startTest(null));
+        guard.onStart("app"); // opening the app on the speakers starts a restore that waits
+        assertEquals(VolumeGuard.State.RESTORING, guard.state());
+        assertEquals("Audio isn't going to an HDMI ARC/eARC device.", guard.startTest(null));
+        tv.runFor(10_000);
+        assertEquals(0, tv.pressesSent);
+        assertEquals(0, tv.pressesUpSent);
+    }
+
+    /**
+     * U12: media goes back to ARC with no device-added event (the device stayed connected).
+     * The route watch notices, and the user's volume changes are learned again.
+     */
+    @Test
+    public void mediaBackOnArcWithoutADeviceEventResumesTracking() {
+        running(HOUR, 31, 31, learned());
+        tv.arcRemoved();
+        tv.runFor(10_000);
+        assertEquals(VolumeGuard.State.ARMED, guard.state());
+        tv.arcPresent = true; // routed back, no callback
+        tv.absolute = true;
+        tv.runFor(15_000);
+        assertTrue(log.toString(), log.has("with no device-added event"));
+        assertEquals(VolumeGuard.State.TRACKING, guard.state());
+        assertEquals(0, tv.pressesSent);
+        tv.userPress(-1);
+        tv.runFor(5_000);
+        assertEquals(25, store.saved);
+    }
+
+    /** Standby: armed with the screen off, so no route watch runs. */
+    @Test
+    public void noRouteWatchWithTheScreenOff() {
+        running(HOUR, 31, 31, learned());
+        standby();
+        tv.arcPresent = true;
+        tv.runFor(60_000);
+        assertEquals(VolumeGuard.State.ARMED, guard.state());
+        assertFalse(log.has("with no device-added event"));
+    }
+
     @Test
     public void testRestoreMeasuresOnePress() {
         running(HOUR, 31, 31, learned());
@@ -601,6 +649,7 @@ public class VolumeGuardTest {
         running(HOUR, 31, 31, learned());
         standby();
         tv.screenOn();
+        tv.arcAdded();
         assertEquals("Busy restoring the volume. Try again in a few seconds.", guard.startTest(null));
     }
 
