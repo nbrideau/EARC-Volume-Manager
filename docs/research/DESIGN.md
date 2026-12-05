@@ -203,6 +203,20 @@ Side effect: all third-party apps may start in the background during boot again 
 Android behaviour). Fallback if a firmware update resets or locks the property: a package
 name containing `.google.` or `com.hisense.`, which the hook always exempts.
 
+**Hisense boot service queue (optional setup).** A second hook delays the guard service
+even when the process is allowed to start. `ActivityManagerService.startService` hands
+boot-time starts to `VtUniversalBatchStartProc.addService`, which queues them
+(`add boot Service:` in the HiPerf log). About 15 s after the launcher is on top
+(`checkBootNavigatin`), `bootServiceRunnable` releases the queue one service every 0.3 s
+(`start boot Service:`). Measured with the `start timing` line: request → `onCreate`
+15.5 s and 16.9 s on two boots, against about 150 ms for our own setup. The queue is
+skipped in "special mode" (`isSpecialMode`): first-boot setup not finished
+(`persist.vt.boot_navigatin` 0), store mode, factory mode, or
+`persist.vt.batch_start=false`. With that last one set, request → `onCreate` took 72 ms
+and the restore started 15 s sooner (TEST_PLAN, B2). An unrelated hook,
+`VtAssociationForAppLaunch.isAssociationServiceToApp`, can also defer service starts by
+5 s while an app launches, but `FeatureConfigParser` reports it disabled on this firmware.
+
 Battery optimisation exemption is likely needed so standby doesn't kill the service:
 `adb shell dumpsys deviceidle whitelist +io.github.nbrideau.earcvolume`.
 

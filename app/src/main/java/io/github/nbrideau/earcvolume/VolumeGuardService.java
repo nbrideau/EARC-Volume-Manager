@@ -145,12 +145,26 @@ public class VolumeGuardService extends Service {
     private long testStartedAt;
     private Runnable testListener;
 
+    /**
+     * Boot timing (ROADMAP B2): when the first start was requested in this process, how long
+     * the request call took, and when onCreate began and ended. Logged once by the first
+     * onStartCommand, to tell a system delay (request to onCreate) from our own slow setup.
+     */
+    private static long requestAt, requestMs = -1;
+    private long createAt, createMs;
+
     static void start(Context context) {
+        long t = SystemClock.elapsedRealtime();
         ContextCompat.startForegroundService(context, new Intent(context, VolumeGuardService.class));
+        if (requestAt == 0) {
+            requestAt = t;
+            requestMs = SystemClock.elapsedRealtime() - t;
+        }
     }
 
     @Override
     public void onCreate() {
+        createAt = SystemClock.elapsedRealtime();
         super.onCreate();
         audio = getSystemService(AudioManager.class);
         power = getSystemService(PowerManager.class);
@@ -165,13 +179,17 @@ public class VolumeGuardService extends Service {
         // Protected system broadcasts; only the system can send them.
         ContextCompat.registerReceiver(this, receiver, f, ContextCompat.RECEIVER_EXPORTED);
         audio.registerAudioDeviceCallback(deviceCallback, handler);
+        createMs = SystemClock.elapsedRealtime() - createAt;
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        long t0 = SystemClock.elapsedRealtime();
         startForegroundCompat();
+        long t1 = SystemClock.elapsedRealtime();
         AudioDeviceInfo arc = ArcRoute.current(audio);
         if (arc != null) useModelFor(arc);
+        if (!started) logStartTiming(t0, t1, SystemClock.elapsedRealtime());
         // The route is logged when it changes (useModelFor), not on every start. Later starts
         // in the same process (app opened, accessibility bound) are debug: any restore they
         // trigger logs its own state change.
@@ -665,6 +683,23 @@ public class VolumeGuardService extends Service {
     private boolean routeIsArc() {
         return ArcRoute.current(audio) != null;
     }
+
+    /** One line per process; see {@link #requestAt}. All times in ms. */
+    private void logStartTiming(long cmdAt, long fgDone, long routeDone) {
+        String request = requestAt == 0 ? "request by the system (no start() in this process)"
+                : "request call " + requestMs + ", request -> onCreate " + (createAt - requestAt);
+        EventLog.i("start timing ms: " + request + ", onCreate " + createMs
+                + ", onCreate -> onStartCommand " + (cmdAt - createAt - createMs)
+                + ", startForeground " + (fgDone - cmdAt) + ", route " + (routeDone - fgDone));
+        long heldS = requestAt == 0 ? 0 : (createAt - requestAt) / 1000;
+        if (heldS >= HELD_BACK_WARN_S) {
+            EventLog.w("service start held back " + heldS + " s by the system"
+                    + " (on Hisense: persist.vt.batch_start, see docs/vendors/hisense.md)");
+        }
+    }
+
+    /** A start request this slow to reach onCreate was queued by a vendor boot throttle. */
+    private static final long HELD_BACK_WARN_S = 5;
 
     private void startForegroundCompat() {
         NotificationManager nm = getSystemService(NotificationManager.class);
