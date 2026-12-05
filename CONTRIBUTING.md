@@ -62,8 +62,12 @@ adb shell setprop persist.log.tag.EarcVolume V   # some TVs only log errors by d
 adb logcat -s EarcVolume
 ```
 
-- `VolumeGuardService`: the state machine and restore loop.
+- `VolumeGuard`: the state machine, restore loop and test restore (pure Java). Its tests,
+  `VolumeGuardTest`, replay the recorded wake timelines on a simulated TV and amp
+  (`FakeTv`): add a scenario there for any timing change.
 - `StepModel`: step learning and batch checks (pure Java, unit-tested; start here).
+- `GuardHost`: connects the process's one `VolumeGuard` to Android (broadcasts, ARC
+  callbacks, key presses). `VolumeGuardService` only keeps the process in the foreground.
 - `ArcRoute`, `VolumeStore`, `EventLog`, `Diagnostics`, `IssueLink`, `VolumeOsd`.
 - The debug build includes `ProbeReceiver` for experiments; `scripts/check-release.sh`
   makes sure it isn't in release builds.

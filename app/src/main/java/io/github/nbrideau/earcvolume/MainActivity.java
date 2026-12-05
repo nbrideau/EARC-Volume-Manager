@@ -55,7 +55,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.open_diagnostics).setOnFocusChangeListener(GROW_ON_FOCUS);
         findViewById(R.id.open_diagnostics).setOnClickListener(
                 v -> startActivity(new Intent(this, DiagnosticsActivity.class)));
-        VolumeGuardService.start(this);
+        VolumeGuardService.start(this, "app opened");
     }
 
     @Override
@@ -66,8 +66,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        VolumeGuardService s = VolumeGuardService.instance;
-        if (s != null) s.clearTestListener(onTestDone);
+        VolumeGuard g = GuardHost.peek();
+        if (g != null) g.clearTestListener(onTestDone);
         super.onDestroy();
     }
 
@@ -96,7 +96,7 @@ public class MainActivity extends AppCompatActivity {
                     + " it works, resume.", getString(R.string.resume_restore), v -> {
                 EventLog.i("user resumed automatic restore (was paused: " + store.pausedReason() + ")");
                 store.resume();
-                VolumeGuardService.start(this); // restore now if needed
+                VolumeGuardService.start(this, "user resumed"); // restore now if needed
                 refresh();
             });
         }
@@ -115,8 +115,8 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // Test restore
-        VolumeGuardService svc = VolumeGuardService.instance;
-        boolean testing = svc != null && svc.testing();
+        VolumeGuard g = GuardHost.peek();
+        boolean testing = g != null && g.testing();
         String test = store.lastTestResult();
         Mark tm;
         String td;
@@ -221,30 +221,24 @@ public class MainActivity extends AppCompatActivity {
     private void setRestore(boolean on) {
         EventLog.i("user turned automatic restore " + (on ? "on" : "off (display only)"));
         store.setRestoreEnabled(on);
-        if (on) VolumeGuardService.start(this); // restore now if needed
+        if (on) VolumeGuardService.start(this, "restore turned on"); // restore now if needed
         refresh();
     }
 
     private void remeasure(String key) {
-        VolumeGuardService s = VolumeGuardService.instance;
-        if (s != null && s.testing()) return;
+        VolumeGuard g = GuardHost.peek();
+        if (g != null && g.testing()) return;
         EventLog.i("user reset step calibration for " + key + " (was " + store.loadModel(key) + ")");
         store.resetModel(key);
-        if (s != null) s.reloadModel();
+        if (g != null) g.reloadModel();
         Toast.makeText(this, "Step forgotten. The next restore measures it again, or press"
                 + " Test restore now.", Toast.LENGTH_LONG).show();
         refresh();
     }
 
     private void runTest() {
-        VolumeGuardService s = VolumeGuardService.instance;
-        if (s == null) {
-            VolumeGuardService.start(this);
-            Toast.makeText(this, "Starting up. Try again in a few seconds.", Toast.LENGTH_LONG).show();
-            return;
-        }
         EventLog.i("user started test restore");
-        String why = s.startTest(onTestDone);
+        String why = GuardHost.guard(this).startTest(onTestDone);
         if (why != null) {
             Toast.makeText(this, why, Toast.LENGTH_LONG).show();
             return;

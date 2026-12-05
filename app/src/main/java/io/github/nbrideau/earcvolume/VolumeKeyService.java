@@ -26,7 +26,7 @@ public class VolumeKeyService extends AccessibilityService {
         EventLog.i("volume key service connected");
         try {
             // May also be the earliest start after boot; harmless if already running.
-            VolumeGuardService.start(this);
+            VolumeGuardService.start(this, "accessibility");
         } catch (RuntimeException e) {
             EventLog.w("could not start guard service from accessibility", e);
         }
@@ -48,7 +48,7 @@ public class VolumeKeyService extends AccessibilityService {
         if (instance != this) return;
         instance = null;
         EventLog.i("volume key service disconnected");
-        VolumeGuardService guard = VolumeGuardService.instance;
+        VolumeGuard guard = GuardHost.peek();
         if (guard != null) guard.onOverlayHostLost();
     }
 

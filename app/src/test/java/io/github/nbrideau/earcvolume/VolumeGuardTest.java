@@ -35,7 +35,7 @@ public class VolumeGuardTest {
         tv.arcPresent = true;
         tv.absolute = true;
         tv.index = tv.ampLevel();
-        guard.onStart();
+        guard.onStart("boot");
         tv.runFor(10_000);
         assertEquals(VolumeGuard.State.TRACKING, guard.state());
         tv.pressesSent = 0;
@@ -224,7 +224,7 @@ public class VolumeGuardTest {
         tv.arcPresent = true;
         tv.absolute = true;
         tv.index = 100;
-        guard.onStart();
+        guard.onStart("boot");
         tv.runFor(30_000);
         assertEquals(log.toString(), 50, tv.ampLevel());
         assertEquals(8, tv.pressesSent);
@@ -241,8 +241,8 @@ public class VolumeGuardTest {
         tv.ampSteps = tv.ampMaxSteps;
         tv.screenOn();
         tv.at(t0 + 2000, tv::arcAdded);
-        tv.at(t0 + 5000, guard::onStart);
-        tv.at(t0 + 5500, guard::onStart);
+        tv.at(t0 + 5000, () -> guard.onStart("app"));
+        tv.at(t0 + 5500, () -> guard.onStart("app"));
         tv.runUntil(t0 + 60_000);
         assertEquals(log.toString(), 31, tv.ampLevel());
         assertEquals(11, tv.pressesSent);

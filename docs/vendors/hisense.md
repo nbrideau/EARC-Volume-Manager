@@ -18,24 +18,16 @@ third-party apps may start in the background during boot again, as on stock Andr
 
 Background: [DESIGN.md](../research/DESIGN.md), "Hisense boot-start block", and TEST_PLAN U7/U11.
 
-## The restore starts about 15 seconds late after a power cycle (optional fix)
+## Boot-time service queue (no fix needed)
 
-Even with the fix above, Hisense firmware queues every service that asks to start during
-boot. It releases the queue about 15 s after the home screen appears, one service every
-0.3 s. The app's own process is running, but its restore service waits in that queue,
-so the amplifier stays at its power-on level for about 15 s longer. The diagnostics
-screen shows this as `service start held back … s`.
+Hisense firmware also queues every service that asks to start during boot, and releases
+the queue about 15 s after the home screen appears, one service every 0.3 s. Since B3 the
+app doesn't wait for its service: the restore starts as soon as the app's process does,
+so the queue costs nothing (restore settled 38.6 s after boot, while the service was held
+back until 42 s). The diagnostics may show `service start held back … s`; that's expected.
 
-**Fix (one-time, needs adb):**
-
-```
-adb shell setprop persist.vt.batch_start false
-```
-
-This turns off the boot queue for every app, so boot-time services start as soon as they
-ask, as on stock Android. On the TV we tested, the restore started 15 s sooner and
-`BOOT_COMPLETED` arrived 45 s sooner. No downside seen so far, but it has only been
-tried for a few boots. To undo it, set it back to `true`.
+`adb shell setprop persist.vt.batch_start false` turns the queue off for every app, but
+the app gains nothing from it any more. Leave it at the default (`true`).
 
 Background: [DESIGN.md](../research/DESIGN.md), "Hisense boot service queue".
 
@@ -43,4 +35,4 @@ Background: [DESIGN.md](../research/DESIGN.md), "Hisense boot service queue".
 
 | Model | Android | Result |
 |---|---|---|
-| SmartTV 4K FFM (HVCL) | 14 | Works with the first fix; the second saves about 15 s at boot |
+| SmartTV 4K FFM (HVCL) | 14 | Works with the fix above |

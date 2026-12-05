@@ -69,16 +69,19 @@ So "100 %" could mean any of these:
 │  BootReceiver ──(LOCKED_BOOT / BOOT_COMPLETED / MY_PACKAGE_REPLACED)──┐  │
 │  VolumeKeyService (accessibility, optional) ──────────────────────────┤  │
 │                                                                       ▼  │
-│  VolumeGuardService  (foreground service, type=specialUse)               │
+│  GuardHost  (one per process, started at once: doesn't wait for the      │
+│   │          service, which vendor firmware may queue at boot)           │
 │   ├─ AudioDeviceCallback   → ARC/eARC output added/removed (ArcRoute)    │
 │   ├─ Receiver              → SCREEN_ON / SCREEN_OFF / VOLUME_CHANGED     │
-│   ├─ VolumeStore           → saved level, step calibration, restore      │
-│   │                          health (device-protected storage)           │
-│   ├─ Restore loop          → adjustStreamVolume(ADJUST_LOWER) presses in │
-│   │                          batches, each judged by StepModel.check     │
-│   ├─ Test restore          → one press, judged the same way              │
-│   ├─ VolumeOsd             → accessibility/app overlay, or toast         │
-│   └─ dump()                → diagnostics + event log for dumpsys         │
+│   └─ VolumeGuard  (plain Java, unit-tested with a simulated TV)          │
+│       ├─ Restore loop      → adjustStreamVolume(ADJUST_LOWER) presses in │
+│       │                      batches, each judged by StepModel.check     │
+│       ├─ Test restore      → one press, judged the same way              │
+│       ├─ VolumeStore       → saved level, step calibration, restore      │
+│       │                      health (device-protected storage)           │
+│       └─ VolumeOsd         → accessibility/app overlay, or toast         │
+│  VolumeGuardService  (foreground, specialUse) → keeps the process alive; │
+│                       dump() → diagnostics + event log for dumpsys       │
 │                                                                          │
 │  MainActivity        → setup checklist                                   │
 │  DiagnosticsActivity → report, event log, "report your TV" QR code       │
@@ -91,8 +94,8 @@ or ARC gone: changes ignored), `RESTORING`, `TESTING`.
 
 ### Event flow
 
-1. **Trigger:** the ARC/eARC output appears, the screen turns on, or the service starts
-   after boot. Triggers during a restore only extend its deadline (restarting it lost
+1. **Trigger:** the ARC/eARC output appears, the screen turns on, or the app starts
+   (boot broadcast, accessibility bind, app opened). Triggers during a restore only extend its deadline (restarting it lost
    track of presses in flight, TEST_PLAN 3rd wake test).
 2. **Wait for real readings:** right after wake the TV keeps ARC in *full volume*
    behaviour and reads a fake 100. Nothing is read or pressed until ARC has been back
@@ -213,7 +216,10 @@ boot-time starts to `VtUniversalBatchStartProc.addService`, which queues them
 skipped in "special mode" (`isSpecialMode`): first-boot setup not finished
 (`persist.vt.boot_navigatin` 0), store mode, factory mode, or
 `persist.vt.batch_start=false`. With that last one set, request → `onCreate` took 72 ms
-and the restore started 15 s sooner (TEST_PLAN, B2). An unrelated hook,
+and the restore started 15 s sooner (TEST_PLAN, B2). Since B3 the guard runs in the
+process (`GuardHost`), started straight from `BootReceiver` and the accessibility bind, and
+the service only keeps the process in the foreground, so the queue no longer delays the
+restore and the property isn't needed. An unrelated hook,
 `VtAssociationForAppLaunch.isAssociationServiceToApp`, can also defer service starts by
 5 s while an app launches, but `FeatureConfigParser` reports it disabled on this firmware.
 

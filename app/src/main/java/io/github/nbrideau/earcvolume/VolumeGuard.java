@@ -189,16 +189,16 @@ final class VolumeGuard {
     // --- events -----------------------------------------------------------------------
 
     /**
-     * A start request: boot, the accessibility service binding, or the app being opened.
-     * Restores if the screen is on.
+     * A start request from {@code source}: boot, the accessibility service binding, the app
+     * being opened, or the system restarting the service. Restores if the screen is on.
      */
-    void onStart() {
+    void onStart(String source) {
         Arc arc = env.arc();
         if (arc != null) useModelFor(arc);
         // The route is logged when it changes (useModelFor), not on every start. Later starts
         // (app opened, accessibility bound) are debug: any restore they trigger logs its own
         // state change.
-        String msg = "service start; saved=" + saved() + " current=" + env.current()
+        String msg = "start (" + source + "); saved=" + saved() + " current=" + env.current()
                 + " screen " + (env.interactive() ? "on" : "off") + (arc == null ? " no ARC" : "")
                 + (!store.restoreEnabled() ? " restore OFF (display only)"
                 : store.pausedReason() != null ? " restore PAUSED: " + store.pausedReason() : "");
@@ -209,7 +209,7 @@ final class VolumeGuard {
         boolean boot = !started && env.now() < BOOT_ANNOUNCE_WINDOW_MS;
         boolean repeat = started;
         started = true;
-        if (env.interactive()) startRestore("service start", boot, repeat);
+        if (env.interactive()) startRestore("start: " + source, boot, repeat);
     }
 
     void onScreenOff() {
