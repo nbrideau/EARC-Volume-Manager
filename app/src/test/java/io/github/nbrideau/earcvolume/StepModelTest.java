@@ -54,11 +54,64 @@ public class StepModelTest {
         assertEquals(11, m.plan(100, 31));
         // Power cycle: one of 11 presses lost, 100 -> 37, then a 1-press correction.
         assertEquals(StepModel.Result.OK, m.check(100, 37, 11));
-        m.learn(63, 11);
+        assertFalse(m.learn(63, 11));       // a whole step short: not learned
         assertEquals(1, m.plan(37, 31));
-        m.learn(6, 1);
+        assertTrue(m.learn(6, 1));
         assertEquals(11, m.plan(100, 31));
-        assertEquals(StepModel.MAX_HISTORY_PRESSES, m.weight);
+        assertEquals(14, m.weight);         // 1 + 12 + 1
+        assertTrue(Math.abs(m.step - 6.2) < 0.05);
+    }
+
+    @Test
+    public void droppedPressIsNotLearned() {
+        // TV, 2026-12-05 10:26: 8 presses, one dropped, 100 -> 56. Full weight took 6.26 to 6.06.
+        StepModel m = new StepModel(6.26, 9, 24, 6);
+        assertEquals(StepModel.Result.OK, m.check(100, 56, 8));
+        assertTrue(m.lookedShort(44, 8));
+        assertFalse(m.learn(44, 8));
+        assertEquals(6.26, m.step, 1e-9);
+        assertEquals(9, m.samples);
+        assertEquals(8, m.plan(100, 50));
+    }
+
+    @Test
+    public void fullBatchesStillLearnAtFullWeight() {
+        StepModel m = new StepModel(6.26, 9, 24, 6);
+        assertFalse(m.lookedShort(50, 8));  // 100 -> 50
+        assertFalse(m.lookedShort(69, 11)); // 100 -> 31: the TV floors 31.25
+        assertFalse(m.lookedShort(6, 1));   // a single press is never "short"
+    }
+
+    @Test
+    public void repeatedDropsDontDragTheStepPastTheTarget() {
+        // One dropped press per wake, every wake: 11 presses planned, 10 applied, then a
+        // 1-press correction. At full weight the step fell below 5.8 by the 5th wake and
+        // planned 12 presses for 100 -> 31, overshooting to 25; counted as one press, by
+        // the 17th.
+        StepModel m = new StepModel(6.21, 3, 24, 6);
+        for (int wake = 0; wake < 100; wake++) {
+            int presses = m.plan(100, 31);
+            assertEquals("wake " + wake, 11, presses);
+            m.learn(100 - 37, presses);
+            m.learn(6, 1);
+        }
+    }
+
+    @Test
+    public void estimateTooHighStillConverges() {
+        // Learned 6.9 for a real 6.25: every batch looks a step short, but still counts.
+        StepModel m = new StepModel(6.9, 10, 24, 6);
+        for (int wake = 0; wake < 40; wake++) {
+            int presses = m.plan(100, 31);
+            int landed = (int) Math.floor(100 - presses * 6.25);
+            m.learn(100 - landed, presses);
+            while (landed > 31) {           // 1-press corrections
+                m.learn(6, 1);
+                landed -= 6;
+            }
+        }
+        assertTrue("step " + m.step, m.step < 6.5);
+        assertEquals(11, m.plan(100, 31));
     }
 
     @Test

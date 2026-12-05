@@ -117,13 +117,34 @@ final class StepModel {
         return Result.OK;
     }
 
-    /** Averages an {@link Result#OK} batch into {@link #step}, weighted by presses. */
-    void learn(int drop, int presses) {
+    /**
+     * Averages an {@link Result#OK} batch into {@link #step}, weighted by presses. Returns
+     * false, and learns nothing, if it looks like a press was dropped ({@link #lookedShort}).
+     */
+    boolean learn(int drop, int presses) {
+        if (lookedShort(drop, presses)) return false;
         double perPress = clamp((double) drop / presses);
         int w = known() ? Math.min(weight, MAX_HISTORY_PRESSES) : 0;
         step = clamp((step * w + perPress * presses) / (w + presses));
         weight = Math.min(w + presses, MAX_HISTORY_PRESSES);
         samples++;
+        return true;
+    }
+
+    /**
+     * The batch fell at least a whole step short of what the current estimate predicts, and
+     * that estimate rests on at least as many presses as the batch. Usually a press the amp
+     * dropped (the PS100 drops about one in 10-20 at wake). Such a batch isn't learned:
+     * at full weight one drop in an 8-press batch pulled the step from 6.26 to 6.06, and a
+     * step learned too low plans a press too many, past the target (the app can't raise it
+     * back). Even counted as one press, a drop on every wake drifted it there in ~17 wakes.
+     * An estimate that really is too high makes every batch look short, but still converges:
+     * the 1-press correction batches that follow are never "short". A fresh probe (weight 1,
+     * often rounded high: 100 -> 93 reads as 7) never outvotes a real batch.
+     */
+    boolean lookedShort(int drop, int presses) {
+        return known() && presses > 1 && weight >= presses
+                && Math.round(drop / step) < presses;
     }
 
     /** Records a change from the user's own key press. Returns true if the model changed. */

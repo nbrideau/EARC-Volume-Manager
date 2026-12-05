@@ -159,7 +159,10 @@ Aim: inoffensive and unobtrusive. It fixes an annoyance; it shouldn't become one
 - The service never calls anything that raises the volume.
 - **Step model, checked every batch** (`StepModel`). The change per press is learned per
   amp link, weighted by presses (the last 24 count), because the TV floors readings and a
-  1-press measurement can be off by ~16%. An amp it hasn't seen gets a 1-press probe, and
+  1-press measurement can be off by ~16%. A batch that comes up a whole step short of an
+  established estimate (usually a press the amp dropped) isn't learned: drops on every
+  wake would otherwise drag the step down until a restore planned one press too many and
+  went past the target. An amp it hasn't seen gets a 1-press probe, and
   the user's own presses give a reference. After each batch settles, the change must be at least 1 per press and
   within 2× of the expected step. "No movement" or "too little" means the reading isn't
   the amp's real level (full-volume behaviour, H2), so the restore stops. Two such stops

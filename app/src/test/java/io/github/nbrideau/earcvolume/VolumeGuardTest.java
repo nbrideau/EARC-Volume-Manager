@@ -192,6 +192,22 @@ public class VolumeGuardTest {
         assertEquals(log.toString(), 31, tv.ampLevel());
         assertEquals(12, tv.pressesSent);
         assertTrue(log.has("restoring 37 -> 31: 1 step(s) down"));
+        assertTrue(log.has("a press looks dropped: not learned"));
+        assertTrue(store.models.get("arc|test").step > 6.1);
+    }
+
+    /** A dropped press on every wake must not drift the step until a restore overshoots. */
+    @Test
+    public void dropsOnEveryWakeNeverOvershoot() {
+        running(HOUR, 31, 31, learned());
+        for (int wake = 0; wake < 10; wake++) {
+            standby();
+            tv.dropPresses = 1;
+            tv.pressesSent = 0;
+            wakeColdAmp();
+            assertEquals("wake " + wake + "\n" + log, 31, tv.ampLevel());
+            assertEquals("wake " + wake, 12, tv.pressesSent);
+        }
     }
 
     /** An amp the app hasn't measured yet: a 1-press probe, then a planned batch. */

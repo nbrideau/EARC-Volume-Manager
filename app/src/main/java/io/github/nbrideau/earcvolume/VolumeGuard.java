@@ -430,15 +430,19 @@ final class VolumeGuard {
         int presses = batchPresses;
         batchPresses = 0;
         StepModel.Result r = model.check(batchBefore, current, presses);
-        log.i("batch: " + presses + " press(es) moved " + batchBefore + " -> " + current + ": " + r);
+        String line = "batch: " + presses + " press(es) moved " + batchBefore + " -> " + current + ": " + r;
+        if (r == StepModel.Result.OK) {
+            if (!model.learn(batchBefore - current, presses)) {
+                line += ", a press looks dropped: not learned";
+            }
+            store.saveModel(modelKey, model);
+        }
+        log.i(line);
         switch (r) {
             case OK:
-                model.learn(batchBefore - current, presses);
-                store.saveModel(modelKey, model);
-                return true;
             case AT_FLOOR:
             case TOO_LARGE:
-                return true; // re-plan from the new reading, don't learn
+                return true; // re-plan from the new reading (learned only if OK)
             case RESET:
                 if (++resets > MAX_RESETS) {
                     stopRestore("amplifier reset more than " + MAX_RESETS + " time(s)", false);
