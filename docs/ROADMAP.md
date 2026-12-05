@@ -23,6 +23,13 @@ reports from them.
     restore run with the screen off, or not at all?
   - process deaths or restarts over multi-day uptime (`process start` / `service destroyed` lines)
   - restores that "succeed" at the wrong level, wasted or lost presses
+
+  Before each night: `cmd hdmi_control history_size set 1000` (reset by reboot) and
+  `setprop persist.log.tag.EarcVolume V`. Next morning: `scripts/pull-events.sh <serial>`.
+
+  | Night | Wakes | Restores | Restarts | Maintenance wakes |
+  |---|---|---|---|---|
+  | 2026-12-04→05 | 3, all by the user (23:23, 01:07, 08:30) | 3/3 restored 100 → 50 in one 8-press batch, settled in 14–17 s | none (uptime 19.6 h) | none seen; the TV's CPU was awake ~5 min of the 3.5 h standby before 08:30. The CEC history had been reset by a reboot, so the amp's side of the night is missing |
 - [ ] Turn the feedback into issues or items below.
 
 ## Phase 1: Safe on hardware we haven't seen (release blockers)
