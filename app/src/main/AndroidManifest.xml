@@ -14,6 +14,17 @@
     <!-- Granted via adb: appops set io.github.nbrideau.earcvolume SYSTEM_ALERT_WINDOW allow -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- Lets the setup screen see which app answers the battery intents (a stub on Android TV). -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
+        </intent>
+    </queries>
+
     <application
         android:name=".EarcVolumeApp"
         android:allowBackup="true"

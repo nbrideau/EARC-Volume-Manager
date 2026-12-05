@@ -173,8 +173,8 @@ public class MainActivity extends AppCompatActivity {
         if (Diagnostics.ignoringBatteryOptimizations(this)) {
             row(Mark.OK, "Battery optimisation", "Exempt: the TV won't put the app to sleep.", null, null);
         } else {
-            row(Mark.WARN, "Battery optimisation", "Not exempt. Some TVs stop background apps in"
-                    + " standby, so the volume isn't restored on wake.",
+            row(Mark.INFO, "Battery optimisation", "Not exempt. Optional: only needed if your TV"
+                    + " stops background apps in standby and the volume isn't restored on wake.",
                     getString(R.string.allow), v -> SetupActions.requestBatteryExemption(this));
         }
 

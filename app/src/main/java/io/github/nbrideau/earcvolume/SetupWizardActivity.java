@@ -209,11 +209,11 @@ public class SetupWizardActivity extends AppCompatActivity {
             }
             case BATTERY:
                 t = "Battery optimisation";
-                b = "Some TVs stop background apps in standby, and then the volume isn't restored"
-                        + " on wake. Allow the exemption when asked.";
+                b = "Optional. Some TVs stop background apps in standby, and then the volume"
+                        + " isn't restored on wake. If yours does, allow the exemption.";
                 ok = Diagnostics.ignoringBatteryOptimizations(this);
-                m = ok ? R.drawable.ic_mark_ok : R.drawable.ic_mark_warn;
-                s = ok ? "Exempt: the TV won't put the app to sleep." : "Not exempt yet.";
+                m = ok ? R.drawable.ic_mark_ok : R.drawable.ic_mark_info;
+                s = ok ? "Exempt: the TV won't put the app to sleep." : "Not exempt (optional).";
                 if (!ok) {
                     a = getString(R.string.allow);
                     click = v -> SetupActions.requestBatteryExemption(this);
