@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ backup rules (minSdk 33, so no fullBackupContent needed). Everything the
+     app keeps is in device-protected storage, so the domains are the device_* ones.
+     Kept: the settings and saved level (device_sharedpref), as before.
+     Left out: the event log. It's diagnostics for this TV only, up to 2 MB, and a report
+     from a new TV shouldn't start with the old one's events. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="device_file" path="events.log" />
+        <exclude domain="device_file" path="events.1.log" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="device_file" path="events.log" />
+        <exclude domain="device_file" path="events.1.log" />
+    </device-transfer>
+</data-extraction-rules>
