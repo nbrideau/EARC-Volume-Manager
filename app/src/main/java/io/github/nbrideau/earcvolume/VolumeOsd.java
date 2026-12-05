@@ -39,7 +39,7 @@ import android.widget.Toast;
  *     (adb: appops set &lt;pkg&gt; SYSTEM_ALERT_WINDOW allow);
  *  3. Toast.
  */
-final class VolumeOsd {
+final class VolumeOsd implements VolumeGuard.Display {
     private static final long HIDE_DELAY_MS = 2500;
     /** Background opacity applied to the theme's surface colour (0-255). */
     private static final int BG_ALPHA = 0xD0;
@@ -61,12 +61,14 @@ final class VolumeOsd {
     }
 
     /** Normal display: the target volume. Hides itself after a moment. */
-    void show(int volume, int max) {
+    @Override
+    public void show(int volume, int max) {
         display(context.getString(R.string.osd_volume, volume), volume, max, true);
     }
 
     /** Shown while a restore is running; stays up until the next {@link #show} or {@link #hide}. */
-    void showRestoring(int target, int max) {
+    @Override
+    public void showRestoring(int target, int max) {
         display(context.getString(R.string.osd_restoring, target), target, max, false);
     }
 
@@ -74,7 +76,8 @@ final class VolumeOsd {
         return attachedTo != null;
     }
 
-    void hide() {
+    @Override
+    public void hide() {
         handler.removeCallbacks(hide);
         if (attachedTo == null) return;
         try {

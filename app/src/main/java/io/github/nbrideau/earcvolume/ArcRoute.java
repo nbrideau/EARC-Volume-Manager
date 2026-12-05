@@ -52,4 +52,9 @@ final class ArcRoute {
         return (isEarc(d) ? "eARC" : "ARC") + " \"" + d.getProductName() + "\""
                 + (addr == null || addr.isEmpty() ? "" : " addr=" + addr) + " id=" + d.getId();
     }
+
+    /** The plain-Java view of an ARC output for {@link VolumeGuard}, or null. */
+    static VolumeGuard.Arc arc(AudioDeviceInfo d) {
+        return d == null ? null : new VolumeGuard.Arc(key(d), describe(d), isEarc(d));
+    }
 }

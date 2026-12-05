@@ -8,7 +8,7 @@ import android.content.SharedPreferences;
  * health and boot-start timing, in device-protected storage so it is readable before first
  * unlock (direct boot).
  */
-final class VolumeStore {
+final class VolumeStore implements VolumeGuard.Store {
     /** Used when nothing is stored yet. Deliberately quiet, never max (DESIGN.md safety rules). */
     static final int DEFAULT_VOLUME = 20;
     /** Restores that stopped for a suspicious reason, in a row, before automatic restore is paused. */
@@ -38,19 +38,22 @@ final class VolumeStore {
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    int getSaved(int max) {
+    @Override
+    public int getSaved(int max) {
         int v = prefs.getInt(KEY_SAVED, -1);
         if (v < 0 || v > max) return Math.min(DEFAULT_VOLUME, max);
         return v;
     }
 
-    void setSaved(int volume) {
+    @Override
+    public void setSaved(int volume) {
         prefs.edit().putInt(KEY_SAVED, volume).apply();
     }
 
     // --- step calibration, per amplifier link (ArcRoute.key) ----------------------------
 
-    StepModel loadModel(String key) {
+    @Override
+    public StepModel loadModel(String key) {
         int samples = prefs.getInt(SAMPLES + key, 0);
         // Older versions stored no weight: count each batch as one press, so new data wins.
         return new StepModel(prefs.getFloat(STEP + key, 0f), samples,
@@ -64,7 +67,8 @@ final class VolumeStore {
                 .remove(USER_DELTA + key).apply();
     }
 
-    void saveModel(String key, StepModel m) {
+    @Override
+    public void saveModel(String key, StepModel m) {
         prefs.edit()
                 .putFloat(STEP + key, (float) m.step)
                 .putInt(SAMPLES + key, m.samples)
@@ -76,7 +80,8 @@ final class VolumeStore {
     // --- restore on/off (the user's choice; the pause below is the app's) ---------------
 
     /** Off = display only: the app shows and learns the volume but never presses keys. */
-    boolean restoreEnabled() {
+    @Override
+    public boolean restoreEnabled() {
         return prefs.getBoolean(KEY_RESTORE_ON, true);
     }
 
@@ -85,14 +90,16 @@ final class VolumeStore {
     }
 
     /** Automatic restore may press keys: switched on and not paused. */
-    boolean restoreAllowed() {
+    @Override
+    public boolean restoreAllowed() {
         return restoreEnabled() && pausedReason() == null;
     }
 
     // --- restore health ------------------------------------------------------------------
 
     /** Records a suspicious stop. Returns true if this pauses automatic restore. */
-    boolean addStrike(String reason) {
+    @Override
+    public boolean addStrike(String reason) {
         int strikes = prefs.getInt(KEY_STRIKES, 0) + 1;
         SharedPreferences.Editor e = prefs.edit().putInt(KEY_STRIKES, strikes);
         boolean pause = strikes >= MAX_STRIKES;
@@ -101,12 +108,14 @@ final class VolumeStore {
         return pause;
     }
 
-    void clearStrikes() {
+    @Override
+    public void clearStrikes() {
         if (prefs.getInt(KEY_STRIKES, 0) != 0) prefs.edit().putInt(KEY_STRIKES, 0).apply();
     }
 
     /** Why automatic restore is paused, or null if it isn't. */
-    String pausedReason() {
+    @Override
+    public String pausedReason() {
         return prefs.getString(KEY_PAUSED, null);
     }
 
@@ -116,7 +125,8 @@ final class VolumeStore {
 
     // --- test restore --------------------------------------------------------------------
 
-    void setLastTest(String result, String message) {
+    @Override
+    public void setLastTest(String result, String message) {
         prefs.edit()
                 .putString(KEY_TEST_RESULT, result)
                 .putString(KEY_TEST_MESSAGE, message)
@@ -140,7 +150,8 @@ final class VolumeStore {
 
     // --- diagnostics ---------------------------------------------------------------------
 
-    void setLastRoute(String route) {
+    @Override
+    public void setLastRoute(String route) {
         prefs.edit().putString(KEY_ROUTE, route).apply();
     }
 
