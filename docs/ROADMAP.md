@@ -13,6 +13,43 @@ reports from them.
 | Persistent event log | Built now for our own testing (`EventLog`, `scripts/pull-events.sh`). Reuse it later for public diagnostics. | 2026-12-04 |
 | Distribution | GitHub Releases (signed APK) first. Obtainium-friendly. F-Droid maybe later. Not Play Store for now (review of `specialUse` FGS + accessibility service). | proposed |
 
+## Remaining work (plan, 2026-12-05)
+
+Phases 1–3 are done, apart from the items below. Phase 4 waits for Phase 0 and the
+maintainer's own review. Work in this order; A runs on the calendar alongside B.
+
+**A. Finish Phase 0 (needs nights, mostly you)**
+
+1. Log at least 3 more nights, so 4 in total. Run the "before each night" commands every
+   evening: a reboot clears the CEC history, as it did on night 1.
+2. Include at least one **power cut** (unplug the TV, and the amp if it's on its own
+   supply) and one night with the TV left **in standby for 8 h or more**, to catch a
+   maintenance wake.
+3. Exit when: every wake restored to the saved level, there were no restarts and no
+   wasted or lost presses we can't explain, and every FEEDBACK line is either struck
+   through or has an item here.
+
+**B. Engineering left before launch**
+
+| # | Item | Why | Size |
+|---|---|---|---|
+| B1 | Re-run short standby and power cycle on the current build (long standby already passed after the step fix, TEST_PLAN 13:38) | The Phase 1 re-test is still open for those two | 30 min, TV |
+| B2 | Boot gap: `LOCKED_BOOT_COMPLETED` at +26 s, service at +42 s (seen on 2 boots) | 16 s at 100 after every power cut. Find out whether the time goes to our process start, `Application.onCreate`, or the broadcast queue (add timestamps at process start, receiver, and service `onCreate`). Fix it if it's ours, document it if it's the system's | ½ day |
+| B3 | Tests for the restore logic. `VolumeGuardService` is 685 lines with no tests, and most bugs so far were timing races (TEST_PLAN rows 155–162) | Move the decisions (ARC trust gate, settle rule, batch planning, bail-outs) into a plain class with an injected clock. Replay the recorded wake timelines as unit tests: long, short and quick re-standby, route flap, power cycle | 1 day |
+| B4 | Release pipeline dry run: `release.yml` has never run | Push a `v0.1.0-rc1` tag while the repo is private (needs `versionName` to match, or a check that allows `-rcN`). Check that the signing cert SHA-256 matches the one above, then delete the draft. **Your call: it creates a (private) release** | 1 h |
+| B5 | Fresh-install pass: clear app data, then do setup as a new user from the README alone | Catches setup-order problems we no longer see | 30 min, TV |
+
+**C. Your review (the launch gate)**
+
+- Read README, HOW_IT_WORKS, CONTRIBUTING and the vendor page as a stranger would.
+- Install the CI-signed APK (from B4), not a local debug build.
+- Re-check history for personal data (pre-publish checklist).
+- Decide: v0.1.0 as is, or one more Phase 0 week.
+
+**Deferred until after launch:** a step model per amp (today it's per TV, see the README
+limitations), a full-volume (H2) TV mode, F-Droid, and vendor pages beyond Hisense
+(they'll come from reports).
+
 ## Phase 0: Live with it (now → a few days)
 
 - [x] Persistent event log in device-protected storage, rotated at 1 MB, including crashes.
