@@ -78,7 +78,8 @@ final class VolumeGuard {
     /** The on-screen volume; {@link VolumeOsd} on Android. */
     interface Display {
         void show(int volume, int max);
-        void showRestoring(int target, int max);
+        /** "Restoring to {@code target}", with the bar at {@code current}; called again as it moves. */
+        void showRestoring(int target, int current, int max);
         void hide();
     }
 
@@ -385,6 +386,8 @@ final class VolumeGuard {
         if (current != lastSeenVolume) {
             lastSeenVolume = current;
             lastSeenVolumeChangeAt = now;
+            // The bar follows the level on its way to the target; the text stays put.
+            if (restoringShown) osd.showRestoring(saved(), current, env.max());
         }
         Arc arc = env.arc();
         if (arc == null) {
@@ -567,7 +570,7 @@ final class VolumeGuard {
     private void showRestoring() {
         if (restoringShown) return;
         restoringShown = true;
-        osd.showRestoring(saved(), env.max());
+        osd.showRestoring(saved(), env.current(), env.max());
     }
 
     /** Take "Restoring" down: its disappearing is the signal that the restore is done. */

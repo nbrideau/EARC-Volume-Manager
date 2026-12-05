@@ -269,7 +269,15 @@ final class FakeTv implements VolumeGuard.Env {
         final List<String> calls = new ArrayList<>();
 
         @Override public void show(int volume, int max) { calls.add("show " + volume); }
-        @Override public void showRestoring(int target, int max) { calls.add("restoring " + target); }
+        @Override public void showRestoring(int target, int current, int max) {
+            calls.add("restoring " + target + " at " + current);
+        }
+
+        /** Was "Restoring to {@code target}" ever on screen? */
+        boolean showedRestoring(int target) {
+            for (String c : calls) if (c.startsWith("restoring " + target + " at ")) return true;
+            return false;
+        }
         @Override public void hide() { calls.add("hide"); }
     }
 

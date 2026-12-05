@@ -85,7 +85,10 @@ public class VolumeGuardTest {
         assertEquals(VolumeGuard.State.TRACKING, guard.state());
         assertEquals(0, store.strikes);
         // "Restoring" was shown on wake and taken down when done.
-        assertTrue(osd.calls.toString(), osd.calls.indexOf("restoring 31") >= 0);
+        assertTrue(osd.calls.toString(), osd.showedRestoring(31));
+        // The bar followed the level down, ending at the target; the text stayed "to 31".
+        assertTrue(osd.calls.toString(), osd.calls.contains("restoring 31 at 100"));
+        assertTrue(osd.calls.toString(), osd.calls.contains("restoring 31 at 31"));
         assertEquals("hide", osd.calls.get(osd.calls.size() - 1));
     }
 
@@ -268,7 +271,8 @@ public class VolumeGuardTest {
         tv.runFor(30_000);
         assertEquals(log.toString(), 50, tv.ampLevel());
         assertEquals(8, tv.pressesSent);
-        assertEquals("restoring 50", osd.calls.get(0));
+        assertEquals("restoring 50 at 100", osd.calls.get(0));
+        assertEquals("restoring 50 at 50", osd.calls.get(osd.calls.size() - 2));
         assertEquals(VolumeGuard.State.TRACKING, guard.state());
     }
 
@@ -546,7 +550,7 @@ public class VolumeGuardTest {
         wakeColdAmp();
         assertEquals(0, tv.pressesSent);
         assertTrue(log.has("restore off: leaving 100 (saved 31)"));
-        assertFalse(osd.calls.contains("restoring 31"));
+        assertFalse(osd.calls.toString(), osd.showedRestoring(31));
     }
 
     @Test

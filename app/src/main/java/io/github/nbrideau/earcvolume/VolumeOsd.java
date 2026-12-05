@@ -74,10 +74,14 @@ final class VolumeOsd implements VolumeGuard.Display {
         display(context.getString(R.string.osd_volume, volume), volume, max, true);
     }
 
-    /** Shown while a restore is running; stays up until the next {@link #show} or {@link #hide}. */
+    /**
+     * Shown while a restore is running: "Restoring to {@code target}" with the bar (and icon) at
+     * the {@code current} level, so repeat calls show progress. Stays up until the next
+     * {@link #show} or {@link #hide}.
+     */
     @Override
-    public void showRestoring(int target, int max) {
-        display(context.getString(R.string.osd_restoring, target), target, max, false);
+    public void showRestoring(int target, int current, int max) {
+        display(context.getString(R.string.osd_restoring, target), Math.max(current, 0), max, false);
     }
 
     boolean isShowing() {
