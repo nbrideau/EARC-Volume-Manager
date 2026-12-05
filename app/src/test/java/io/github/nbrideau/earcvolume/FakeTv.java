@@ -224,6 +224,7 @@ final class FakeTv implements VolumeGuard.Env {
         String lastTestResult, lastTestMessage, lastRoute;
 
         @Override public int getSaved(int max) { return saved < 0 ? 20 : saved; }
+        @Override public boolean hasSaved() { return saved >= 0; }
         @Override public void setSaved(int volume) { saved = volume; }
         @Override public StepModel loadModel(String key) {
             StepModel m = models.get(key);

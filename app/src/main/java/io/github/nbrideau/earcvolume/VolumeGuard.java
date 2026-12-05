@@ -45,6 +45,8 @@ final class VolumeGuard {
     /** Persistent state; {@link VolumeStore} on Android. */
     interface Store {
         int getSaved(int max);
+        /** False until a level has been saved (fresh install). */
+        boolean hasSaved();
         void setSaved(int volume);
         StepModel loadModel(String key);
         void saveModel(String key, StepModel m);
@@ -206,6 +208,13 @@ final class VolumeGuard {
         // Say "Restoring" only for the start that follows a boot (BootReceiver, accessibility
         // bind, or a manual launch while the Hisense boot block held us off). Opening the app
         // later still runs a silent restore.
+        // Fresh install: there's no level of the user's to go back to, so the current one is
+        // it. Restoring to the default instead lowered the volume the first time the app was
+        // opened, before the user had chosen anything (B5).
+        if (!store.hasSaved() && arc != null && env.interactive() && env.current() >= 0) {
+            store.setSaved(env.current());
+            log.i("no saved level yet: keeping " + env.current());
+        }
         boolean boot = !started && env.now() < BOOT_ANNOUNCE_WINDOW_MS;
         boolean repeat = started;
         started = true;

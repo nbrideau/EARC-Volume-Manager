@@ -46,6 +46,11 @@ final class VolumeStore implements VolumeGuard.Store {
     }
 
     @Override
+    public boolean hasSaved() {
+        return prefs.getInt(KEY_SAVED, -1) >= 0;
+    }
+
+    @Override
     public void setSaved(int volume) {
         prefs.edit().putInt(KEY_SAVED, volume).apply();
     }

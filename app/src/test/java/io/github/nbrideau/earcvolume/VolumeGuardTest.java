@@ -89,6 +89,30 @@ public class VolumeGuardTest {
         assertEquals("hide", osd.calls.get(osd.calls.size() - 1));
     }
 
+    /** B5: first open after install, nothing saved. It used to restore 43 -> 20 unasked. */
+    @Test
+    public void freshInstallKeepsTheCurrentLevel() {
+        tv = new FakeTv(HOUR);
+        guard = new VolumeGuard(tv, store, osd, log);
+        tv.guard = guard;
+        tv.ampSteps = tv.stepsFor(43);
+        tv.screenOn = true;
+        tv.arcPresent = true;
+        tv.absolute = true;
+        tv.index = tv.ampLevel();
+        int level = tv.ampLevel();
+        guard.onStart("app opened");
+        tv.runFor(10_000);
+        assertEquals(log.toString(), 0, tv.pressesSent);
+        assertEquals(level, store.saved);
+        assertTrue(log.has("no saved level yet: keeping " + level));
+        assertEquals(VolumeGuard.State.TRACKING, guard.state());
+        // From then on it's the saved level as usual: a cold amp is brought back to it.
+        standby();
+        wakeColdAmp();
+        assertEquals(log.toString(), level, tv.ampLevel());
+    }
+
     @Test
     public void noPressesUntilArcHasBeenBackForTheTrustDelay() {
         running(HOUR, 31, 31, learned());
