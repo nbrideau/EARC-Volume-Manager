@@ -66,8 +66,8 @@ information), and the line under the title says how things stand.
 2. Press **Test restore**. It presses volume-down once and checks the TV reported it.
    Press volume-up afterwards to undo: the test doesn't change your saved level.
 3. **Volume display:** as above.
-4. **Battery optimisation** is optional. Restores worked without it on the TVs tested so
-   far. Many Android TVs have no screen for it; the app then shows the `adb` command instead.
+4. **Battery optimisation** is optional, and only shown if your TV has a screen for it.
+   Restores worked without it on the TVs tested so far.
 5. **Start at boot:** after the next reboot, come back and check it's green. If the TV held
    the app back it turns red with a **How to fix** button. On Hisense TVs it will, until you
    apply the [one-time fix](docs/vendors/hisense.md).

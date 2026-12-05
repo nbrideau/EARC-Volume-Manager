@@ -36,23 +36,48 @@ final class SetupActions {
         }
     }
 
+    /** Whether this TV has a real battery-exemption screen; resolved once per process. */
+    private static Boolean batteryScreen;
+
+    /**
+     * Whether to show the battery exemption at all: only if the app is already exempt (to say
+     * so) or this TV has a screen that can grant it. On the Hisense both screens are stubs, so
+     * the row would do nothing (ROADMAP, deferred: battery exemption without a screen).
+     */
+    static boolean batteryOffered(Activity a) {
+        if (Diagnostics.ignoringBatteryOptimizations(a)) return true;
+        if (batteryScreen == null) {
+            batteryScreen = realScreen(a, batteryAsk(a)) || realScreen(a, batteryList());
+        }
+        return batteryScreen;
+    }
+
     @SuppressLint("BatteryLife") // not on Play; restoring on wake is the app's whole job
     static void requestBatteryExemption(Activity a) {
-        Intent ask = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:" + a.getPackageName()));
+        Intent ask = batteryAsk(a);
         if (realScreen(a, ask) && tryStart(a, ask)) return;
-        Intent list = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+        Intent list = batteryList();
         if (realScreen(a, list) && tryStart(a, list)) return;
-        explain(a, "This TV has no screen for it. It's optional: on the TVs tested so far the"
-                + " volume is restored without it. To allow it anyway, from a computer with adb:\n\n"
-                + "adb shell dumpsys deviceidle whitelist +" + a.getPackageName());
+        explain(a, "This TV didn't open the battery settings. It's optional: on the TVs tested"
+                + " so far the volume is restored without it. To allow it anyway, from a computer"
+                + " with adb:\n\nadb shell dumpsys deviceidle whitelist +" + a.getPackageName());
+        return;
+    }
+
+    @SuppressLint("BatteryLife")
+    private static Intent batteryAsk(Activity a) {
+        return new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + a.getPackageName()));
+    }
+
+    private static Intent batteryList() {
+        return new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
     }
 
     /**
      * False if nothing handles {@code i}, or only a stub: Android TV Settings answers both
      * battery intents with {@code EmptyStubActivity}, which closes at once and does nothing
      * (Hisense, Android 14).
-     * If it does nothing remove this feature from the screen. Note it in planned.
      */
     private static boolean realScreen(Activity a, Intent i) {
         ResolveInfo r = a.getPackageManager().resolveActivity(i, 0);

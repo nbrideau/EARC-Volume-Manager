@@ -12,6 +12,9 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -44,6 +47,8 @@ public class SetupWizardActivity extends AppCompatActivity {
     };
     private final Runnable onTestDone = () -> show(true);
 
+    /** The steps shown on this TV: battery only where it can do something. */
+    private final List<Step> steps = new ArrayList<>();
     private Step step = Step.WELCOME;
     private TextView progress, title, body, status;
     private ImageView mark;
@@ -69,7 +74,7 @@ public class SetupWizardActivity extends AppCompatActivity {
         // Back on the remote goes to the previous step; from the first it leaves (shown again next launch).
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                if (step.ordinal() > 0) {
+                if (steps.indexOf(step) > 0) {
                     go(-1);
                 } else {
                     setEnabled(false);
@@ -77,14 +82,20 @@ public class SetupWizardActivity extends AppCompatActivity {
                 }
             }
         });
-        if (savedInstanceState != null) step = Step.values()[savedInstanceState.getInt("step", 0)];
+        for (Step st : Step.values()) {
+            if (st != Step.BATTERY || SetupActions.batteryOffered(this)) steps.add(st);
+        }
+        if (savedInstanceState != null) {
+            Step saved = Step.valueOf(savedInstanceState.getString("step", Step.WELCOME.name()));
+            if (steps.contains(saved)) step = saved;
+        }
         EventLog.i("setup wizard opened");
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putInt("step", step.ordinal());
+        out.putString("step", step.name());
     }
 
     @Override
@@ -108,23 +119,24 @@ public class SetupWizardActivity extends AppCompatActivity {
     }
 
     private void go(int delta) {
-        int i = step.ordinal() + delta;
-        if (i >= Step.values().length) {
+        int i = steps.indexOf(step) + delta;
+        if (i >= steps.size()) {
             EventLog.i("setup wizard finished");
             store.setSetupDone();
             finish();
             return;
         }
         if (i < 0) return;
-        step = Step.values()[i];
+        step = steps.get(i);
         show(true);
     }
 
     /** Fills in the current step. {@code entering}: also move focus to its first useful button. */
     private void show(boolean entering) {
-        int n = Step.values().length;
-        progress.setText("Setup, step " + (step.ordinal() + 1) + " of " + n);
-        back.setVisibility(step.ordinal() > 0 ? View.VISIBLE : View.INVISIBLE);
+        int n = steps.size();
+        int at = steps.indexOf(step);
+        progress.setText("Setup, step " + (at + 1) + " of " + n);
+        back.setVisibility(at > 0 ? View.VISIBLE : View.INVISIBLE);
 
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         AudioDeviceInfo arc = ArcRoute.current(am);
@@ -236,10 +248,16 @@ public class SetupWizardActivity extends AppCompatActivity {
                         + " restart the TV once and open the app again: the \"Start at boot\" row"
                         + " should be green.";
                 ok = true;
+                long bootS = store.bootStartS();
+                boolean onTime = !store.bootLate() && bootS >= 0 && bootS <= EarcVolumeApp.LATE_START_S;
                 if (store.bootLate()) {
                     m = R.drawable.ic_mark_bad;
-                    s = "Started " + store.bootStartS() + " s after the last boot: your TV held the"
+                    s = "Started " + bootS + " s after the last boot: your TV held the"
                             + " app back. Scan the code for the fix.";
+                } else if (onTime) {
+                    // Measured, so the vendor warning no longer applies (the fix is in, or not needed).
+                    m = R.drawable.ic_mark_ok;
+                    s = "Started " + bootS + " s after the last boot.";
                 } else if (vendor) {
                     m = R.drawable.ic_mark_warn;
                     s = "Your TV's brand is known to hold apps back for minutes after a restart."
@@ -247,7 +265,7 @@ public class SetupWizardActivity extends AppCompatActivity {
                 } else {
                     m = R.drawable.ic_mark_info;
                 }
-                if (store.bootLate() || vendor) {
+                if (store.bootLate() || (vendor && !onTime)) {
                     a = getString(R.string.how_to_fix);
                     click = v -> QrCode.show(this, getString(R.string.how_to_fix), page);
                 }
@@ -264,7 +282,7 @@ public class SetupWizardActivity extends AppCompatActivity {
         body.setText(b);
         status.setText(s);
         status.setVisibility(s != null ? View.VISIBLE : View.GONE);
-        boolean last = step.ordinal() == n - 1;
+        boolean last = at == n - 1;
         next.setText(last ? R.string.wizard_finish : ok ? R.string.wizard_next : R.string.wizard_skip);
 
         boolean hadFocus = action.hasFocus();

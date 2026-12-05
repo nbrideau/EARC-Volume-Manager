@@ -76,7 +76,7 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    // This is too long. Break it up.
+    /** Rebuilds the check rows, the summary line and the focus. */
     private void refresh() {
         Object focused = getCurrentFocus() != null ? getCurrentFocus().getTag() : null;
         checks.removeAllViews();
@@ -86,10 +86,22 @@ public class MainActivity extends AppCompatActivity {
         AudioManager am = getSystemService(AudioManager.class);
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         AudioDeviceInfo arc = ArcRoute.current(am);
-
-        // Automatic restore
-        String paused = store.pausedReason();
         boolean restoreOn = store.restoreEnabled();
+
+        restoreRow(restoreOn);
+        outputRow(arc);
+        testRow(restoreOn);
+        savedLevelRow(am, max, arc);
+        displayRow();
+        if (SetupActions.batteryOffered(this)) batteryRow();
+        bootRow(restoreOn);
+        summary.setText(summaryLine(restoreOn, max));
+        restoreFocus(focused);
+        return;
+    }
+
+    private void restoreRow(boolean restoreOn) {
+        String paused = store.pausedReason();
         if (!restoreOn) {
             row(Mark.INFO, "Automatic restore", "Off: display only. The app shows the volume but"
                     + " never presses volume keys, so after a wake the amplifier stays wherever"
@@ -99,15 +111,12 @@ public class MainActivity extends AppCompatActivity {
                     + " down to your saved level.", getString(R.string.turn_off), v -> confirmTurnOff());
         } else {
             row(Mark.BAD, "Automatic restore", "Paused: " + paused + "\nRun Test restore below. If"
-                    + " it works, resume.", getString(R.string.resume_restore), v -> {
-                EventLog.i("user resumed automatic restore (was paused: " + store.pausedReason() + ")");
-                store.resume();
-                VolumeGuardService.start(this, "user resumed"); // restore now if needed
-                refresh();
-            });
+                    + " it works, resume.", getString(R.string.resume_restore), v -> resumeRestore());
         }
+        return;
+    }
 
-        // Audio output
+    private void outputRow(AudioDeviceInfo arc) {
         if (arc == null) {
             String last = store.lastRoute();
             row(Mark.BAD, "Audio output", "Not HDMI ARC/eARC. Connect the amplifier to the TV's"
@@ -119,8 +128,10 @@ public class MainActivity extends AppCompatActivity {
         } else {
             row(Mark.OK, "Audio output", "HDMI ARC \"" + arc.getProductName() + "\"", null, null);
         }
+        return;
+    }
 
-        // Test restore
+    private void testRow(boolean restoreOn) {
         VolumeGuard g = GuardHost.peek();
         boolean testing = g != null && g.testing();
         String test = store.lastTestResult();
@@ -146,8 +157,10 @@ public class MainActivity extends AppCompatActivity {
         tb.setEnabled(!testing);
         // Start on Test restore, not on the first button: OK on the restore row turns it off.
         if (!testing) firstButton = tb;
+        return;
+    }
 
-        // Saved level
+    private void savedLevelRow(AudioManager am, int max, AudioDeviceInfo arc) {
         StringBuilder sl = new StringBuilder("Saved ").append(store.getSaved(max)).append(" of ")
                 .append(max).append(", now ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC))
                 .append(". Change the volume as usual to set it; the app only ever lowers it.");
@@ -165,8 +178,10 @@ public class MainActivity extends AppCompatActivity {
         } else {
             row(Mark.INFO, "Saved level", sl.toString(), null, null);
         }
+        return;
+    }
 
-        // Volume display
+    private void displayRow() {
         String osd = Diagnostics.osdMode(this);
         if (osd.equals("toast")) {
             row(Mark.WARN, "Volume display", "Plain pop-up messages only. For a proper volume"
@@ -176,8 +191,10 @@ public class MainActivity extends AppCompatActivity {
         } else {
             row(Mark.OK, "Volume display", "On (" + osd + ")", null, null);
         }
+        return;
+    }
 
-        // Battery
+    private void batteryRow() {
         if (Diagnostics.ignoringBatteryOptimizations(this)) {
             row(Mark.OK, "Battery optimisation", "Exempt: the TV won't put the app to sleep.", null, null);
         } else {
@@ -185,8 +202,10 @@ public class MainActivity extends AppCompatActivity {
                     + " stops background apps in standby and the volume isn't restored on wake.",
                     getString(R.string.allow), v -> SetupActions.requestBatteryExemption(this));
         }
+        return;
+    }
 
-        // Start at boot
+    private void bootRow(boolean restoreOn) {
         long bootS = store.bootStartS();
         if (store.bootLate()) {
             row(restoreOn ? Mark.BAD : Mark.WARN, "Start at boot", "Started " + bootS + " s after the last boot. Your TV"
@@ -199,17 +218,32 @@ public class MainActivity extends AppCompatActivity {
         } else {
             row(Mark.OK, "Start at boot", "Started " + bootS + " s after the last boot.", null, null);
         }
+        return;
+    }
 
-        summary.setText(worst == Mark.BAD ? "Something needs fixing before restores can work."
+    /** The line under the title, from the most severe row. */
+    private String summaryLine(boolean restoreOn, int max) {
+        return worst == Mark.BAD ? "Something needs fixing before restores can work."
                 : worst == Mark.WARN ? "Working, with a suggestion or two below."
                 : !restoreOn ? "Showing the volume. Automatic restore is off."
-                : "All set. Keeping your volume at " + store.getSaved(max) + ".");
+                : "All set. Keeping your volume at " + store.getSaved(max) + ".";
+    }
 
-        // Keep D-pad focus where it was; on first show, put it on the first action.
+    /** Keeps D-pad focus where it was; on first show, puts it on the first action. */
+    private void restoreFocus(Object focused) {
         View v = focused != null ? checks.getRootView().findViewWithTag(focused) : null;
         if (v == null || !v.isEnabled()) v = firstButton;
         if (v == null || !v.isEnabled()) v = findViewById(R.id.open_diagnostics);
         v.requestFocus();
+        return;
+    }
+
+    private void resumeRestore() {
+        EventLog.i("user resumed automatic restore (was paused: " + store.pausedReason() + ")");
+        store.resume();
+        VolumeGuardService.start(this, "user resumed"); // restore now if needed
+        refresh();
+        return;
     }
 
     private void confirmTurnOff() {

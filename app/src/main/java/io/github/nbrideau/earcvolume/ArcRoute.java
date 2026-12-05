@@ -1,5 +1,6 @@
 package io.github.nbrideau.earcvolume;
 
+import android.annotation.SuppressLint;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -18,7 +19,13 @@ import java.util.List;
     Why is is TYPE_HDMI_EARC hardcoded and AudioDeviceInfo.TYPE_HDMI_ARC not?
 */
 final class ArcRoute {
-    static final int TYPE_HDMI_EARC = 29; // AudioDeviceInfo.TYPE_HDMI_EARC (API 31)
+    /**
+     * {@link AudioDeviceInfo#TYPE_HDMI_EARC} arrived in API 31 (minSdk is 26). It's a
+     * compile-time constant, so javac copies the value in and older Androids never look it up;
+     * lint flags it anyway (InlinedApi). An older Android simply never reports this type.
+     */
+    @SuppressLint("InlinedApi")
+    static final int TYPE_HDMI_EARC = AudioDeviceInfo.TYPE_HDMI_EARC;
 
     private ArcRoute() {}
 
@@ -51,15 +58,20 @@ final class ArcRoute {
 
     /** Identifies the amplifier link for per-device calibration. As stable as the TV makes it. */
     static String key(AudioDeviceInfo d) {
-        return (isEarc(d) ? "earc" : "arc") + "|" + d.getProductName() + "|" + d.getAddress();
+        return (isEarc(d) ? "earc" : "arc") + "|" + d.getProductName() + "|" + address(d);
     }
 
     /** For the event log and the status screen, e.g. {@code ARC "Soundbar" id=10}. */
     static String describe(AudioDeviceInfo d) {
         if (d == null) return "none";
-        String addr = d.getAddress();
+        String addr = address(d);
         return (isEarc(d) ? "eARC" : "ARC") + " \"" + d.getProductName() + "\""
                 + (addr == null || addr.isEmpty() ? "" : " addr=" + addr) + " id=" + d.getId();
+    }
+
+    /** The device's address, or "" before Android 9, which has no {@code getAddress()}. */
+    private static String address(AudioDeviceInfo d) {
+        return Build.VERSION.SDK_INT >= 28 ? d.getAddress() : "";
     }
 
     /** The plain-Java view of an ARC output for {@link VolumeGuard}, or null. */

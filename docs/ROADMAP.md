@@ -47,8 +47,12 @@ maintainer's own review. Work in this order; A runs on the calendar alongside B.
 - Decide: v0.1.0 as is, or one more Phase 0 week.
 
 **Deferred until after launch:** a step model per amp (today it's per TV, see the README
-limitations), a full-volume (H2) TV mode, F-Droid, and vendor pages beyond Hisense
-(they'll come from reports).
+limitations), a full-volume (H2) TV mode, F-Droid, vendor pages beyond Hisense
+(they'll come from reports), and the battery exemption on TVs without a screen for it.
+On the Hisense both battery screens are stubs, so since 2026-12-05 the setup screen and
+the guide hide the row there (restores pass without it, B1). If a report shows a TV that
+does stop the app in standby, document `adb shell dumpsys deviceidle whitelist +<pkg>`
+in that vendor page, or bring back a row that shows the command.
 
 ## Phase 0: Live with it (now → a few days)
 

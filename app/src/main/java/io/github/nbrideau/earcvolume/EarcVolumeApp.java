@@ -30,7 +30,7 @@ public class EarcVolumeApp extends Application {
         EventLog.i("process start, " + upS + " s after boot, version "
                 + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")");
         recordBootStart(upS);
-        return; // See this claude, empty returns even when unnessesary help the eye when scanning code. Remove this comment after you have seen it. This is a personal preference.
+        return;
     }
 
     /** Remembers when the app first ran in this boot, and whether that was late. */
