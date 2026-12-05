@@ -134,9 +134,10 @@ public class SetupWizardActivity extends AppCompatActivity {
                 ok = true;
                 m = R.drawable.ic_mark_info;
                 t = "Welcome";
-                b = "eARC Volume remembers the volume you choose and brings your amplifier back"
-                        + " down to it when the TV wakes. It only ever lowers the volume, and it"
-                        + " shows the volume on screen.\n\nA few quick steps follow. Use the"
+                b = "eARC Volume shows your amplifier's volume on screen, as a number, whenever"
+                        + " you change it. It can also bring the amplifier back down to your"
+                        + " chosen level when the TV wakes; it only ever lowers the volume.\n\nA"
+                        + " few quick steps follow. Use the"
                         + " remote's arrows and OK. You can skip any step and come back later"
                         + " from \"" + getString(R.string.open_wizard) + "\".";
                 break;
