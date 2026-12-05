@@ -20,25 +20,33 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+
 /**
- * Small, non-focusable on-screen volume indicator, bottom centre. Colours come from the
- * device's own theme (Theme.DeviceDefault): primary text colour for text and icon,
- * floating-surface colour (made semi-transparent) for the background, and the system
- * progress bar in the device accent colour.
- *
- * <pre>
- *   ┌──────────────────────────────────────┐
- *   │ 🔊            Volume 31              │
- *   │         ▕██████░░░░░░░░░░░░▏         │
- *   └──────────────────────────────────────┘
- * </pre>
- *
- * Window, in order of preference:
- *  1. accessibility overlay, when {@link VolumeKeyService} is enabled (no adb needed);
- *  2. application overlay, when SYSTEM_ALERT_WINDOW is granted
- *     (adb: appops set &lt;pkg&gt; SYSTEM_ALERT_WINDOW allow);
- *  3. Toast.
- */
+    Small, non-focusable on-screen volume indicator, bottom centre. Colours come from the
+    device's own theme (Theme.DeviceDefault): primary text colour for text and icon,
+    floating-surface colour (made semi-transparent) for the background, and the system
+    progress bar in the device accent colour.
+ 
+    <pre>
+      ┌──────────────────────────────────────┐
+      │ 🔊            Volume 31              │
+      │         ▕██████░░░░░░░░░░░░▏         │
+      └──────────────────────────────────────┘
+    </pre>
+    UI mockup in a code block? I like it - nbrideau
+    
+    Window, in order of preference:
+    1. accessibility overlay, when {@link VolumeKeyService} is enabled (no adb needed);
+    2. application overlay, when SYSTEM_ALERT_WINDOW is granted
+       (adb: appops set &lt;pkg&gt; SYSTEM_ALERT_WINDOW allow);
+    3. Toast.
+   
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 final class VolumeOsd implements VolumeGuard.Display {
     private static final long HIDE_DELAY_MS = 2500;
     /** Background opacity applied to the theme's surface colour (0-255). */

@@ -4,10 +4,16 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * Persists the user's last chosen ARC/eARC volume, per-amplifier step calibration, restore
- * health and boot-start timing, in device-protected storage so it is readable before first
- * unlock (direct boot).
- */
+    Persists the user's last chosen ARC/eARC volume, per-amplifier step calibration, restore
+    health and boot-start timing, in device-protected storage so it is readable before first
+    unlock (direct boot).
+    
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 final class VolumeStore implements VolumeGuard.Store {
     /** Used when nothing is stored yet. Deliberately quiet, never max (DESIGN.md safety rules). */
     static final int DEFAULT_VOLUME = 20;

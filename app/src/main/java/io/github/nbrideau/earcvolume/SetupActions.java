@@ -13,7 +13,15 @@ import androidx.appcompat.app.AlertDialog;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-/** Setup actions shared by the setup screen and the first-run wizard. */
+/**
+    Setup actions shared by the setup screen and the first-run wizard.
+    
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 final class SetupActions {
     /** Focus is mainly shown by the button filling light grey; a slight grow helps across the room. */
     static final View.OnFocusChangeListener GROW_ON_FOCUS = (view, has) ->
@@ -44,6 +52,7 @@ final class SetupActions {
      * False if nothing handles {@code i}, or only a stub: Android TV Settings answers both
      * battery intents with {@code EmptyStubActivity}, which closes at once and does nothing
      * (Hisense, Android 14).
+     * If it does nothing remove this feature from the screen. Note it in planned.
      */
     private static boolean realScreen(Activity a, Intent i) {
         ResolveInfo r = a.getPackageManager().resolveActivity(i, 0);

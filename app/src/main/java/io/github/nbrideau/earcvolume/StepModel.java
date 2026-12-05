@@ -1,16 +1,23 @@
 package io.github.nbrideau.earcvolume;
 
+
 /**
- * What one volume-down press does to the reported ARC/eARC level, learned per amplifier.
- * No Android dependencies, so it is unit-tested directly.
- *
- * Amplifiers differ: the SMSL PS100 has 16 steps (6.25 per press on the TV's 0..100 scale),
- * others have 50 or 100. A wrong fixed step either crawls (too large) or overshoots (too
- * small). Worse, on a TV that keeps ARC in *full volume* behaviour the reported level is
- * not the amplifier's at all: presses still reach the amplifier over CEC but the index
- * stays put or moves by 1 (DESIGN.md H2, TEST_PLAN 5th wake test). {@link #check} spots
- * that signature so the restore can stop instead of pressing the amplifier down to 0.
- */
+    What one volume-down press does to the reported ARC/eARC level, learned per amplifier.
+    No Android dependencies, so it is unit-tested directly.
+    
+    Amplifiers differ: the SMSL PS100 has 16 steps (6.25 per press on the TV's 0..100 scale),
+    others have 50 or 100. A wrong fixed step either crawls (too large) or overshoots (too
+    small). Worse, on a TV that keeps ARC in *full volume* behaviour the reported level is
+    not the amplifier's at all: presses still reach the amplifier over CEC but the index
+    stays put or moves by 1 (DESIGN.md H2, TEST_PLAN 5th wake test). {@link #check} spots
+    that signature so the restore can stop instead of pressing the amplifier down to 0.
+   
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 final class StepModel {
     /** Less than one index unit per press means the index isn't tracking the amplifier. */
     static final double MIN_STEP = 1.0;

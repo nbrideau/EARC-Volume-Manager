@@ -11,11 +11,18 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.List;
 
+
 /**
- * What the app knows about this setup, the recent event log (readable on release builds,
- * where {@code run-as} doesn't work), and a QR code that opens a prefilled GitHub issue on
- * the user's phone. Nothing leaves the TV: the app has no network permission.
- */
+    What the app knows about this setup, the recent event log (readable on release builds,
+    where {@code run-as} doesn't work), and a QR code that opens a prefilled GitHub issue on
+    the user's phone. Nothing leaves the TV: the app has no network permission.
+
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 public class DiagnosticsActivity extends AppCompatActivity {
     /** Event lines shown on screen. The full log is in {@code dumpsys} (see VolumeGuardService). */
     private static final int SHOWN_EVENTS = 200;

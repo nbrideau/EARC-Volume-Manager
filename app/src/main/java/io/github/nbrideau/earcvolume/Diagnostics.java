@@ -12,10 +12,18 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+
 /**
- * What the app knows about this TV and amplifier, as plain text: shown on the diagnostics
- * screen, put in the "report your TV" QR code, and printed by {@code dumpsys}.
- */
+    What the app knows about this TV and amplifier, as plain text: shown on the diagnostics
+    screen, put in the "report your TV" QR code, and printed by {@code dumpsys}.
+    
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+    Not important: Static single vendor string array is fine for pre release with or no network permission promise but it bothers me.
+*/
 final class Diagnostics {
     private static final String VENDOR_DOCS =
             "https://github.com/nbrideau/EARC-Volume-Manager/blob/main/docs/vendors/";

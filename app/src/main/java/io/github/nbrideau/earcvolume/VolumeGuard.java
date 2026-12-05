@@ -1,30 +1,38 @@
 package io.github.nbrideau.earcvolume;
 
+
 /**
- * Keeps the HDMI ARC/eARC volume at the user's last chosen level. Plain Java: the clock,
- * scheduler, audio, storage, display and log come in through {@link Env}, {@link Store},
- * {@link Display} and {@link Log}, so the timing logic runs in unit tests against a simulated
- * TV and amplifier ({@code VolumeGuardTest}). {@link VolumeGuardService} wires it to Android.
- *
- * States:
- *  TRACKING  – screen on, route settled: user volume changes are learned and shown.
- *  ARMED     – screen off or ARC gone: changes are ignored (the TV/DAC are tearing down).
- *  RESTORING – after boot, wake or ARC (re)connect: any level above the saved one is
- *              pulled back down until it stays put. Never raises volume.
- *  TESTING   – the user asked for a test restore: one volume-down press, then check that
- *              the reported level followed ({@link #startTest}).
- *
- * Restores press volume-down in batches. After each batch settles, {@link StepModel#check}
- * confirms the level moved by about one amplifier step per press; anything else stops the
- * restore. Each restore also has a press budget and a batch cap. Two suspicious stops in a
- * row pause automatic restore until the user resumes it in the app ({@link VolumeStore}).
- *
- * Background: see docs/research/DESIGN.md and the TEST_PLAN results log. On the Hisense/PS100
- * setup the DAC loses power in standby and reports 100 ~1 s after hotplug; the ARC route
- * flaps for ~5 s afterwards.
- *
- * All methods run on one thread (the main thread on Android).
- */
+    Keeps the HDMI ARC/eARC volume at the user's last chosen level. Plain Java: the clock,
+    scheduler, audio, storage, display and log come in through {@link Env}, {@link Store},
+    {@link Display} and {@link Log}, so the timing logic runs in unit tests against a simulated
+    TV and amplifier ({@code VolumeGuardTest}). {@link VolumeGuardService} wires it to Android.
+ 
+    States:
+    TRACKING  – screen on, route settled: user volume changes are learned and shown.
+    ARMED     – screen off or ARC gone: changes are ignored (the TV/DAC are tearing down).
+    RESTORING – after boot, wake or ARC (re)connect: any level above the saved one is
+                 pulled back down until it stays put. Never raises volume.
+    TESTING   – the user asked for a test restore: one volume-down press, then check that
+                 the reported level followed ({@link #startTest}).
+ 
+    Restores press volume-down in batches. After each batch settles, {@link StepModel#check}
+    confirms the level moved by about one amplifier step per press; anything else stops the
+    restore. Each restore also has a press budget and a batch cap. Two suspicious stops in a
+    row pause automatic restore until the user resumes it in the app ({@link VolumeStore}).
+ 
+    Background: see docs/research/DESIGN.md and the TEST_PLAN results log. On the Hisense/PS100
+    setup the DAC loses power in standby and reports 100 ~1 s after hotplug; the ARC route
+    flaps for ~5 s afterwards.
+ 
+    All methods run on one thread (the main thread on Android).
+
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+    Wow 
+*/
 final class VolumeGuard {
 
     /** The Android side: time, scheduling, the music stream and the ARC route. */

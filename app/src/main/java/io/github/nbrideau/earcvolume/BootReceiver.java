@@ -5,7 +5,17 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 
-/** Starts the guard service after boot (including direct boot) and after app updates. */
+
+
+/**
+    Starts the guard service after boot (including direct boot) and after app updates.
+
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {

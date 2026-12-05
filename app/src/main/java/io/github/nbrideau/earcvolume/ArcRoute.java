@@ -7,7 +7,16 @@ import android.os.Build;
 
 import java.util.List;
 
-/** Finds the HDMI ARC/eARC output that media plays to, and names it for logs and storage. */
+/**
+    Finds the HDMI ARC/eARC output that media plays to, and names it for logs and storage.
+    
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+    Why is is TYPE_HDMI_EARC hardcoded and AudioDeviceInfo.TYPE_HDMI_ARC not?
+*/
 final class ArcRoute {
     static final int TYPE_HDMI_EARC = 29; // AudioDeviceInfo.TYPE_HDMI_EARC (API 31)
 

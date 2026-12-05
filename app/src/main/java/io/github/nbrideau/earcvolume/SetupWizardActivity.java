@@ -15,11 +15,18 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 
+
 /**
- * First-run setup: the setup screen's checks, one at a time, in the README's order. Shown
- * once after install (and from "Setup guide"). Each step only shows state and offers the
- * same actions as the setup screen; skipping is always allowed.
- */
+    First-run setup: the setup screen's checks, one at a time, in the README's order. Shown
+    once after install (and from "Setup guide"). Each step only shows state and offers the
+    same actions as the setup screen; skipping is always allowed.
+    
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 public class SetupWizardActivity extends AppCompatActivity {
     private enum Step { WELCOME, OUTPUT, LEVEL, TEST, DISPLAY, BATTERY, BOOT }
 

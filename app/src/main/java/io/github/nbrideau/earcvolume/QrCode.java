@@ -23,7 +23,16 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import java.util.EnumMap;
 import java.util.Map;
 
-/** QR codes for links: most TVs have no browser, and this app has no network access anyway. */
+
+/**
+    QR codes for links: most TVs have no browser, and this app has no network access anyway.
+
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 final class QrCode {
     private QrCode() {}
 

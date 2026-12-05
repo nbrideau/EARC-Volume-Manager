@@ -25,17 +25,24 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Logcat plus a persistent event log, so unattended events (overnight wakes, boots, crashes)
- * can be read back later. Logcat alone loses them: this TV only keeps error-level logs by
- * default, the ring buffer rolls over, and wireless ADB drops in standby.
- *
- * The file lives in device-protected storage (writable before first unlock) and rotates at
- * {@link #MAX_BYTES} to {@code events.1.log}. Read it with {@code scripts/pull-events.sh}.
- * Each line: wall-clock time, uptime in seconds (the wall clock can be wrong right after boot,
- * before network time), level, message.
- *
- * Release builds can't use {@code run-as}, so the log is also readable through the
- * diagnostics screen and {@code dumpsys} ({@link #tail}).
+    Logcat plus a persistent event log, so unattended events (overnight wakes, boots, crashes)
+    can be read back later. Logcat alone loses them: this TV only keeps error-level logs by
+    default, the ring buffer rolls over, and wireless ADB drops in standby.
+ 
+    The file lives in device-protected storage (writable before first unlock) and rotates at
+    {@link #MAX_BYTES} to {@code events.1.log}. Read it with {@code scripts/pull-events.sh}.
+    Each line: wall-clock time, uptime in seconds (the wall clock can be wrong right after boot,
+    before network time), level, message.
+    
+    Release builds can't use {@code run-as}, so the log is also readable through the
+    diagnostics screen and {@code dumpsys} ({@link #tail}).
+   
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+    Ewww EventLog.d() .i() .w() ... Not a fan, it can live for now though.
  */
 final class EventLog {
     static final String TAG = "EarcVolume";

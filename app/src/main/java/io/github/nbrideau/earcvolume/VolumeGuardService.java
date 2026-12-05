@@ -14,10 +14,16 @@ import android.os.SystemClock;
 import androidx.core.content.ContextCompat;
 
 /**
- * Foreground service that keeps the process running, so the guard ({@link GuardHost},
- * {@link VolumeGuard}) is there for every wake. The guard itself starts without waiting for
- * this service: vendor firmware may hold boot-time service starts back (ROADMAP B2).
- */
+    Foreground service that keeps the process running, so the guard ({@link GuardHost},
+    {@link VolumeGuard}) is there for every wake. The guard itself starts without waiting for
+    this service: vendor firmware may hold boot-time service starts back (ROADMAP B2).
+
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 public class VolumeGuardService extends Service {
     private static final String CHANNEL = "guard";
 

@@ -6,18 +6,27 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+
+
 /**
- * Builds a "new device report" link with the diagnostics filled in, short enough for a QR
- * code a phone scans quickly. It opens the issue form
- * {@code .github/ISSUE_TEMPLATE/device-report.yml}; GitHub prefills a form field from the
- * query parameter named after its id ({@link #FIELD}). The TV sends nothing: the user scans
- * it, reads the issue on their phone, and decides whether to submit. No Android dependencies
- * (unit-tested).
- *
- * <p>Every character counts: QR size grows with the link, and a big code is slow to scan
- * from across a room. So the events are condensed ({@link #condense}) and only characters
- * that a query string can't carry are escaped ({@link #enc}).
- */
+    Builds a "new device report" link with the diagnostics filled in, short enough for a QR
+    code a phone scans quickly. It opens the issue form
+    {@code .github/ISSUE_TEMPLATE/device-report.yml}; GitHub prefills a form field from the
+    query parameter named after its id ({@link #FIELD}). The TV sends nothing: the user scans
+    it, reads the issue on their phone, and decides whether to submit. No Android dependencies
+    (unit-tested).
+ 
+    <p>Every character counts: QR size grows with the link, and a big code is slow to scan
+    from across a room. So the events are condensed ({@link #condense}) and only characters
+    that a query string can't carry are escaped ({@link #enc}).
+   
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+    Glad I didn't write this. This is the type of stuff that takes the fun out of coding.
+*/
 final class IssueLink {
     static final String NEW_ISSUE = "https://github.com/nbrideau/EARC-Volume-Manager/issues/new";
     static final String TEMPLATE = "device-report.yml";
@@ -34,7 +43,7 @@ final class IssueLink {
 
     /** EventLog line: date, time to the second, level, message. Uptime and millis dropped. */
     private static final Pattern EVENT = Pattern.compile(
-            "^(\\d{4}-\\d\\d-\\d\\d) (\\d\\d:\\d\\d:\\d\\d)\\.\\d+ up=\\S+ (\\w) (.*)$");
+            "^(\\d{4}-\\d\\d-\\d\\d) (\\d\\d:\\d\\d:\\d\\d)\\.\\d+ up=\\S+ (\\w) (.*)$"); // LOL
     /** Characters left as-is besides letters and digits: legal in a query value (RFC 3986). */
     private static final String SAFE = "-._~!$'()*,;:@/?=";
     private static final char[] HEX = "0123456789ABCDEF".toCharArray();

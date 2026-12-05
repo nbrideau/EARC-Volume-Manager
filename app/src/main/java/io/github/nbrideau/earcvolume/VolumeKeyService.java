@@ -6,15 +6,21 @@ import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
- * Optional accessibility service. Enabled by the user in Settings → Accessibility.
- *
- * - Provides a TYPE_ACCESSIBILITY_OVERLAY window for the OSD, which needs no adb grant.
- * - The system binds it after boot, which may start the guard service earlier than the
- *   Hisense boot block allows broadcasts to (TEST_PLAN U11).
- *
- * Volume-key observation was tried and shelved: this TV never passes volume keys to
- * accessibility services. See DESIGN.md, "Shelved: instant feedback from volume keys".
- */
+    Optional accessibility service. Enabled by the user in Settings → Accessibility.
+ 
+    - Provides a TYPE_ACCESSIBILITY_OVERLAY window for the OSD, which needs no adb grant.
+    - The system binds it after boot, which may start the guard service earlier than the
+      Hisense boot block allows broadcasts to (TEST_PLAN U11).
+ 
+    Volume-key observation was tried and shelved: this TV never passes volume keys to
+    accessibility services. See DESIGN.md, "Shelved: instant feedback from volume keys".
+   
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 public class VolumeKeyService extends AccessibilityService {
 
     /** Set while the system has this service bound. Main thread only. */

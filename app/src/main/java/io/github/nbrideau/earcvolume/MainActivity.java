@@ -19,10 +19,17 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.Locale;
 
+
 /**
- * Setup screen: one row per thing that has to be right for restores to work, each with what
- * to do about it. Rebuilt whenever it might have changed (resume, test result).
- */
+    Setup screen: one row per thing that has to be right for restores to work, each with what
+    to do about it. Rebuilt whenever it might have changed (resume, test result).
+    
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 public class MainActivity extends AppCompatActivity {
     /** In order of severity, for the summary line. */
     private enum Mark { INFO, OK, WARN, BAD }
@@ -69,6 +76,7 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
+    // This is too long. Break it up.
     private void refresh() {
         Object focused = getCurrentFocus() != null ? getCurrentFocus().getTag() : null;
         checks.removeAllViews();

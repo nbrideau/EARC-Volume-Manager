@@ -14,15 +14,23 @@ import android.os.SystemClock;
 
 import androidx.core.content.ContextCompat;
 
+
+
 /**
- * Owns the process's one {@link VolumeGuard} and connects it to Android: volume and screen
- * broadcasts, ARC device callbacks, volume-down presses and the main-thread handler.
- *
- * It lives in the process, not in {@link VolumeGuardService}, so a restore can start as
- * soon as the process does (boot broadcast, accessibility bind). Vendor firmware may hold
- * the service itself back: Hisense queues boot-time service starts for ~15 s (ROADMAP B2).
- * The service is still started, to keep the process in the foreground. Main thread only.
- */
+    Owns the process's one {@link VolumeGuard} and connects it to Android: volume and screen
+    broadcasts, ARC device callbacks, volume-down presses and the main-thread handler.
+ 
+    It lives in the process, not in {@link VolumeGuardService}, so a restore can start as
+    soon as the process does (boot broadcast, accessibility bind). Vendor firmware may hold
+    the service itself back: Hisense queues boot-time service starts for ~15 s (ROADMAP B2).
+    The service is still started, to keep the process in the foreground. Main thread only.
+   
+    Review/Audit log:
+
+    Dec 5 2026 nbrideau
+    
+    Notes:
+*/
 final class GuardHost {
     private static final String ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION";
     private static final String EXTRA_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE";
@@ -56,6 +64,7 @@ final class GuardHost {
         f.addAction(ACTION_VOLUME_CHANGED);
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
+
         // Protected system broadcasts; only the system can send them.
         ContextCompat.registerReceiver(app, receiver, f, ContextCompat.RECEIVER_EXPORTED);
         audio.registerAudioDeviceCallback(deviceCallback, handler);
