@@ -18,7 +18,7 @@ The TV is connected to a stereo amplifier (150 W/channel) over HDMI eARC.
 | # | Goal | Priority |
 |---|------|----------|
 | G1 | Remember the last user-chosen eARC volume, and restore it after boot, wake, and eARC reconnect. | Must |
-| G2 | Never *raise* volume automatically. If in doubt, go lower. | Must (safety invariant) |
+| G2 | Never go *above* the saved level. Raise only carefully (probe first, never while muted, never after lowering in the same restore). If in doubt, go lower. | Must (safety invariant; was "never raise" until 2026-12-05) |
 | G3 | Show an on-screen indicator when the eARC volume changes. | Should |
 | G4 | Optional ceiling: clamp any volume above a user-set maximum. | Should |
 | G5 | Run unattended. No need to open the app after a reboot. | Must |
@@ -105,9 +105,15 @@ or ARC gone: changes ignored), `RESTORING`, `TESTING`.
    for 2.5 s (the PS100's reports lag 2–3 presses). Check the batch, re-plan, repeat.
    If the estimate is a little off or the amp drops a press, the batch lands a step above
    and a 1-press correction follows. Planning to land "at or just below" overshot instead,
-   and the app can't raise the volume back (TEST_PLAN, U6 re-run).
-   If `current <= saved`, do nothing (G2).
-4. **Settle:** the level must stay at or below `saved` for 3 s, then back to `TRACKING`.
+   (TEST_PLAN, U6 re-run).
+   If `current < saved` by at least a step, and nothing has been lowered in this restore,
+   raise (unless the user turned "Raise the volume" off; default on): first a 1-press probe, judged like any batch, then bulk batches planned a step
+   short (`StepModel.planUp`, `approachUp`) and a 1-press finish. A raise never plans past
+   `saved`, so a step estimate up to ~1/n low can't overshoot. Not while muted (volume-up
+   would unmute). A fall during a raise means someone else is adjusting: stop. A rise too
+   big for the presses counts as an amplifier reset and the restore re-plans, downwards if
+   need be.
+4. **Settle:** nothing left to press for 3 s, then back to `TRACKING`.
 5. **Track:** any change while `TRACKING` updates `saved`, including lower levels, so the
    app learns the user's preference. A jump of more than 30 means the amp reset, and
    starts a restore.
@@ -156,7 +162,7 @@ Aim: inoffensive and unobtrusive. It fixes an annoyance; it shouldn't become one
 
 ### Safety rules
 
-- The service never calls anything that raises the volume.
+- Nothing goes above the saved level: raises are planned to land at or below it.
 - **Step model, checked every batch** (`StepModel`). The change per press is learned per
   amp link, weighted by presses (the last 24 count), because the TV floors readings and a
   1-press measurement can be off by ~16%. A batch that comes up a whole step short of an
@@ -173,7 +179,7 @@ Aim: inoffensive and unobtrusive. It fixes an annoyance; it shouldn't become one
   reset allowed) and 8 batches.
 - **Never `setStreamVolume`.** On this TV it becomes `<Set Audio Volume Level>`, which the
   PS100 ACKs but ignores, leaving the TV's index out of sync with the real level (U4b).
-  Only relative volume-down presses.
+  Only relative volume-down and volume-up presses.
 - If the stored value is missing or corrupt, fall back to a conservative default (20),
   never to max.
 - Persist to **device-protected storage** so the value is readable before the user
@@ -234,12 +240,6 @@ Battery optimisation exemption is likely needed so standby doesn't kill the serv
 - **eARC compatibility.** This TV runs the link as ARC (`mEarcStatus: 2`). The code
   already accepts `TYPE_HDMI_EARC` routes, but nothing has been tested on a real eARC
   link: timings, volume behaviour (full vs. absolute) and step size may differ.
-- **Restore upwards too (eventually).** Some ARC devices may power up at 0 (or below the
-  saved level), and today the app leaves them there: it only ever lowers (G2). Allowing
-  volume-up presses would break the central safety promise, so it needs its own safeguards
-  first: opt-in only, raise only to the saved level and never above it, trust the step
-  model (`StepModel`) only after several good batches, and check every batch as strictly
-  as when lowering. The README and safety promises would need updating too.
 - **Calibrate per amp, not per TV.** The step calibration is keyed by `ArcRoute.key`
   (type + product name + address of the ARC `AudioDeviceInfo`). On the Hisense the
   product name is the TV's own model (`"SmartTV 4K FFM"`) and the address is empty, so

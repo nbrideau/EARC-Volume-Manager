@@ -81,7 +81,7 @@ public class VolumeGuardTest {
         wakeColdAmp();
         assertEquals(log.toString(), 31, tv.ampLevel());
         assertEquals(11, tv.pressesSent);
-        assertTrue(log.has("batch: 11 press(es) moved 100 -> 31: OK"));
+        assertTrue(log.has("batch: 11 press(es) down moved 100 -> 31: OK"));
         assertEquals(VolumeGuard.State.TRACKING, guard.state());
         assertEquals(0, store.strikes);
         // "Restoring" was shown on wake and taken down when done.
@@ -242,7 +242,7 @@ public class VolumeGuardTest {
         wakeColdAmp();
         assertEquals(log.toString(), 31, tv.ampLevel());
         assertTrue(log.has("restoring 100 -> 31: 1 step(s) down (step unknown"));
-        assertTrue(log.has("batch: 1 press(es) moved 100 -> 93: OK"));
+        assertTrue(log.has("batch: 1 press(es) down moved 100 -> 93: OK"));
         StepModel m = store.models.get("arc|test");
         assertNotNull(m);
         assertTrue(Math.abs(m.step - PS100) < 0.5);
@@ -288,18 +288,154 @@ public class VolumeGuardTest {
         assertEquals(11, tv.pressesSent);
     }
 
-    /** It only ever lowers: an amp that wakes below the saved level is left alone. */
+    /** An amp that wakes quieter than you left it. */
+    private void wakeAt(int level) {
+        standby();
+        long t0 = tv.now();
+        tv.ampSteps = tv.stepsFor(level);
+        tv.peakSteps = tv.ampSteps;
+        tv.screenOn();
+        tv.at(t0 + 2000, tv::arcAdded);
+        tv.runUntil(t0 + 60_000);
+    }
+
+    /** Below the saved level: a 1-press probe, a bulk batch a step short, a 1-press finish. */
     @Test
-    public void neverRaises() {
+    public void wakesBelowSavedAndRaisesToIt() {
+        running(HOUR, 50, 50, learned());
+        wakeAt(12);
+        assertEquals(log.toString(), 50, tv.ampLevel());
+        assertEquals(0, tv.pressesSent);
+        assertEquals(6, tv.pressesUpSent);
+        assertTrue(log.has("restoring 12 -> 50: 1 step(s) up"));
+        assertTrue(log.has("batch: 1 press(es) up moved 12 -> 18: OK"));
+        assertTrue(log.has("restoring 18 -> 50: 4 step(s) up"));
+        assertTrue(log.has("restoring 43 -> 50: 1 step(s) up"));
+        assertEquals(tv.stepsFor(50), tv.peakSteps);
+        assertEquals(VolumeGuard.State.TRACKING, guard.state());
+        assertEquals(50, store.saved);
+        assertEquals(0, store.strikes);
+    }
+
+    /** Less than a step below the saved level: nothing to press. */
+    @Test
+    public void withinAStepBelowIsLeftAlone() {
+        running(HOUR, 31, 33, learned());
+        wakeAt(31);
+        assertEquals(0, tv.pressesUpSent);
+        assertEquals(31, tv.ampLevel());
+    }
+
+    /** A step estimate 20% low must not take a raise past the saved level, even briefly. */
+    @Test
+    public void lowStepEstimateNeverRaisesPastSaved() {
+        running(HOUR, 50, 50, new StepModel(5.0, 3, 24, 0));
+        wakeAt(0);
+        assertEquals(log.toString(), 50, tv.ampLevel());
+        assertEquals(log.toString(), tv.stepsFor(50), tv.peakSteps);
+        assertEquals(0, tv.pressesSent);
+    }
+
+    /** Muted: volume-up would unmute, so it doesn't raise. */
+    @Test
+    public void mutedIsNotRaised() {
+        running(HOUR, 50, 50, learned());
+        tv.muted = true;
+        wakeAt(12);
+        assertEquals(0, tv.pressesUpSent);
+        assertEquals(12, tv.ampLevel());
+        assertTrue(log.has("muted: not raising 12 to 50"));
+    }
+
+    /** Display only: it doesn't raise either. */
+    @Test
+    public void restoreOffDoesNotRaise() {
+        running(HOUR, 50, 50, learned());
+        store.restoreOn = false;
+        wakeAt(12);
+        assertEquals(0, tv.pressesUpSent);
+        assertTrue(log.has("restore off: leaving 12 (saved 50)"));
+    }
+
+    /** Raising switched off: an amp that wakes quieter stays quiet. */
+    @Test
+    public void raiseOffDoesNotRaise() {
+        running(HOUR, 50, 50, learned());
+        store.raiseOn = false;
+        wakeAt(12);
+        assertEquals(0, tv.pressesUpSent);
+        assertEquals(12, tv.ampLevel());
+        assertEquals(VolumeGuard.State.TRACKING, guard.state());
+    }
+
+    /** Raising off: the test leaves its press, and says how to undo it. */
+    @Test
+    public void testRestoreWithRaiseOffDoesNotUndo() {
         running(HOUR, 31, 31, learned());
+        store.raiseOn = false;
+        assertNull(guard.startTest(null));
+        tv.runFor(10_000);
+        assertEquals(0, tv.pressesUpSent);
+        assertEquals(25, tv.ampLevel());
+        assertTrue(store.lastTestMessage.endsWith("Press volume-up to undo."));
+    }
+
+    /** Someone presses volume-down while it raises: stop, never fight them. */
+    @Test
+    public void userLoweringDuringRaiseStops() {
+        running(HOUR, 50, 50, learned());
         standby();
         long t0 = tv.now();
         tv.ampSteps = tv.stepsFor(12);
         tv.screenOn();
         tv.at(t0 + 2000, tv::arcAdded);
-        tv.runUntil(t0 + 30_000);
+        // The probe is sent at about +3.5 s and settles by about +7 s; the bulk batch follows.
+        tv.at(t0 + 8000, () -> tv.userPress(-1));
+        tv.at(t0 + 8100, () -> tv.userPress(-1));
+        tv.at(t0 + 8200, () -> tv.userPress(-1));
+        tv.at(t0 + 8300, () -> tv.userPress(-1));
+        tv.at(t0 + 8400, () -> tv.userPress(-1));
+        tv.at(t0 + 8500, () -> tv.userPress(-1));
+        tv.runUntil(t0 + 60_000);
+        assertTrue(log.toString(), log.has("restore stopped: level fell while raising"));
+        assertEquals(0, store.strikes);
         assertEquals(0, tv.pressesSent);
-        assertEquals(12, tv.ampLevel());
+    }
+
+    /** The amp resets to its maximum during a raise: it comes back down to the saved level. */
+    @Test
+    public void ampResetDuringRaiseComesBackDown() {
+        running(HOUR, 50, 50, learned());
+        standby();
+        long t0 = tv.now();
+        tv.ampSteps = tv.stepsFor(12);
+        tv.screenOn();
+        tv.at(t0 + 2000, tv::arcAdded);
+        tv.at(t0 + 8000, () -> {
+            tv.ampSteps = tv.ampMaxSteps;
+            tv.ampReports();
+        });
+        tv.runUntil(t0 + 90_000);
+        assertEquals(log.toString(), 50, tv.ampLevel());
+        assertTrue(tv.pressesSent > 0);
+    }
+
+    /** Pressed down past the target (someone else): no raising back in the same restore. */
+    @Test
+    public void noRaiseAfterLoweringInTheSameRestore() {
+        running(HOUR, 31, 31, learned());
+        standby();
+        long t0 = tv.now();
+        tv.ampSteps = tv.ampMaxSteps;
+        tv.screenOn();
+        tv.at(t0 + 2000, tv::arcAdded);
+        // Mid-batch the user presses down three times too.
+        tv.at(t0 + 5000, () -> tv.userPress(-1));
+        tv.at(t0 + 5100, () -> tv.userPress(-1));
+        tv.at(t0 + 5200, () -> tv.userPress(-1));
+        tv.runUntil(t0 + 60_000);
+        assertEquals(log.toString(), 0, tv.pressesUpSent);
+        assertTrue(tv.ampLevel() < 31);
     }
 
     /**
@@ -422,9 +558,25 @@ public class VolumeGuardTest {
         tv.runFor(10_000);
         assertTrue(done[0]);
         assertEquals("OK", store.lastTestResult);
-        assertEquals(25, tv.ampLevel());
-        assertEquals(31, store.saved); // the saved level is left alone
+        assertTrue(log.has("test: 1 press moved 31 -> 25: OK"));
+        // Then it undoes its own press (FEEDBACK 2026-12-05 12:57).
+        assertEquals(1, tv.pressesUpSent);
+        assertEquals(31, tv.ampLevel());
+        assertTrue(store.lastTestMessage.endsWith("Volume-up pressed once to put it back."));
+        assertEquals(31, store.saved);
+        assertEquals(6, store.models.get("arc|test").minUserDelta); // the undo isn't a user press
         assertEquals(VolumeGuard.State.TRACKING, guard.state());
+    }
+
+    @Test
+    public void testRestoreWhileMutedDoesNotUndo() {
+        running(HOUR, 31, 31, learned());
+        tv.muted = true;
+        assertNull(guard.startTest(null));
+        tv.runFor(10_000);
+        assertEquals("OK", store.lastTestResult);
+        assertEquals(0, tv.pressesUpSent);
+        assertEquals(25, tv.ampLevel());
     }
 
     @Test
@@ -437,6 +589,7 @@ public class VolumeGuardTest {
         // A change of 1 passes the check but is flagged in the message.
         assertEquals("OK", store.lastTestResult);
         assertTrue(store.lastTestMessage.startsWith("1 press: 31 -> 30. Probably works"));
+        assertEquals(31, tv.index); // undone
     }
 
     @Test

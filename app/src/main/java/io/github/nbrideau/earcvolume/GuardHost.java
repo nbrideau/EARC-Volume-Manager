@@ -18,7 +18,7 @@ import androidx.core.content.ContextCompat;
 
 /**
     Owns the process's one {@link VolumeGuard} and connects it to Android: volume and screen
-    broadcasts, ARC device callbacks, volume-down presses and the main-thread handler.
+    broadcasts, ARC device callbacks, volume key presses and the main-thread handler.
  
     It lives in the process, not in {@link VolumeGuardService}, so a restore can start as
     soon as the process does (boot broadcast, accessibility bind). Vendor firmware may hold
@@ -88,6 +88,11 @@ final class GuardHost {
             // Relative CEC key press only: never setStreamVolume (TEST_PLAN, U4b).
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0);
         }
+        @Override public void pressUp() {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0);
+            return;
+        }
+        @Override public boolean muted() { return audio.isStreamMute(AudioManager.STREAM_MUSIC); }
     };
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {

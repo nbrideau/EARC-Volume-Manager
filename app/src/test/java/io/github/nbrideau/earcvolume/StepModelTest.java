@@ -31,7 +31,7 @@ public class StepModelTest {
         assertEquals(1, m.plan(32, 31)); // always at least 1 while above
     }
 
-    /** A slightly low estimate must not overshoot: the app can't raise the volume back. */
+    /** A slightly low estimate must not overshoot: landing a step above, then 1 press, is the safe side. */
     @Test
     public void lowEstimateLandsAboveThenCorrects() {
         StepModel m = new StepModel(6.0, 1, 1, 6); // from a 1-press test that read 31 -> 25
@@ -216,5 +216,33 @@ public class StepModelTest {
         assertFalse(m.learnUser(0));
         assertFalse(m.learnUser(69)); // a reset, not a press
         assertEquals(6, m.minUserDelta);
+    }
+
+    @Test
+    public void planUpNeverPlansPastTheTarget() {
+        StepModel m = new StepModel(PS100, 3, 6);
+        assertEquals(0, m.planUp(50, 50));
+        assertEquals(0, m.planUp(60, 50));
+        assertEquals(0, m.planUp(46, 50)); // less than a step below
+        assertEquals(6, m.planUp(12, 50)); // 12.5 + 6 * 6.25 = 50
+        assertEquals(1, new StepModel().planUp(12, 50)); // unknown amp: a probe
+    }
+
+    @Test
+    public void approachUpStopsOneShort() {
+        assertEquals(0, StepModel.approachUp(0));
+        assertEquals(1, StepModel.approachUp(1));
+        assertEquals(5, StepModel.approachUp(6));
+    }
+
+    @Test
+    public void checkUpJudgesRises() {
+        StepModel m = new StepModel(PS100, 3, 6);
+        assertEquals(StepModel.Result.OK, m.checkUp(12, 50, 6, 100));
+        assertEquals(StepModel.Result.FELL, m.checkUp(18, 12, 1, 100));
+        assertEquals(StepModel.Result.NO_EFFECT, m.checkUp(12, 12, 1, 100));
+        assertEquals(StepModel.Result.TOO_SMALL, m.checkUp(12, 13, 1, 100));
+        assertEquals(StepModel.Result.TOO_LARGE, m.checkUp(12, 68, 1, 100)); // a reset among them
+        assertEquals(StepModel.Result.AT_CEILING, m.checkUp(93, 100, 1, 100));
     }
 }

@@ -27,24 +27,29 @@ ARC.
 3. **Waits** for real readings. Right after waking, many TVs briefly report a placeholder
    100 before asking the amp for its real level. The app ignores readings until the link
    has settled.
-4. **Presses volume-down** for you, in small batches, the same way your remote does, until
-   the level is back at your saved level (or, if the amp's steps don't line up with it,
-   just below). It never sets a level directly:
-   some amps acknowledge that command and then ignore it.
+4. **Presses volume-down** (or **volume-up**, if the amp woke quieter) for you, in small
+   batches, the same way your remote does, until the level is back at your saved level (or,
+   if the amp's steps don't line up with it, just below). Going up, it sends one press first
+   to check the reading follows, and stops each batch a step short so it can't overshoot.
+   It never sets a level directly: some amps acknowledge that command and then ignore it.
 5. **Checks every batch.** It measures how far one press moves your amp ("step size") and
    checks each batch moved about that much. If presses don't move the reading, the TV is
    probably in full-volume mode and the app stops. Two suspicious stops in a row pause
    automatic restore until you resume it in the app.
 6. **Shows the volume** on screen when it changes, and "Restoring to N" while it brings it
-   down after a wake.
+   back after a wake.
 
 ## Safety promises
 
-- It **only ever lowers** the volume. Nothing in the app raises it.
+- It **never goes above your saved level.** Raising is only to the saved level, starts with
+  a single checked press, stops if the level moves the other way, never happens while the
+  TV is muted, and never after the same restore has already lowered the volume. **Raise the
+  volume** on the setup screen (on by default) turns raising off entirely, the test's undo
+  press included.
 - **Hard limits** on every restore: a press budget (enough to go from max to 0 once, plus
   2) and at most 8 batches.
 - It **stops** on anything unexpected: no movement, too little or too much movement, the
-  level rising, the amp resetting more than once, or a timeout.
+  level moving the other way, the amp resetting more than once, or a timeout.
 - **No internet permission.** Nothing leaves the TV. The "report your TV" QR code is opened
   by your phone, and you read the report before submitting it.
 

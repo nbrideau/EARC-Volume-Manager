@@ -25,6 +25,7 @@ final class VolumeStore implements VolumeGuard.Store {
     private static final String KEY_STRIKES = "restore_strikes";
     private static final String KEY_PAUSED = "restore_paused_reason";
     private static final String KEY_RESTORE_ON = "restore_enabled";
+    private static final String KEY_RAISE_ON = "raise_enabled";
     private static final String KEY_ROUTE = "last_route";
     private static final String KEY_BOOT_COUNT = "boot_count";
     private static final String KEY_BOOT_START_S = "boot_start_s";
@@ -99,6 +100,16 @@ final class VolumeStore implements VolumeGuard.Store {
 
     void setRestoreEnabled(boolean on) {
         prefs.edit().putBoolean(KEY_RESTORE_ON, on).apply();
+    }
+
+    /** Off = lower only: an amp that wakes quieter stays quiet, and the test doesn't undo its press. */
+    @Override
+    public boolean raiseEnabled() {
+        return prefs.getBoolean(KEY_RAISE_ON, true);
+    }
+
+    void setRaiseEnabled(boolean on) {
+        prefs.edit().putBoolean(KEY_RAISE_ON, on).apply();
     }
 
     /** Automatic restore may press keys: switched on and not paused. */

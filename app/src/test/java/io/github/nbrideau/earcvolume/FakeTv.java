@@ -44,9 +44,13 @@ final class FakeTv implements VolumeGuard.Env {
     boolean absolute;
     boolean arcPresent;
     boolean screenOn;
-    /** Presses the guard sent, and those that reached the amp. */
+    boolean muted;
+    /** Down presses the guard sent, and those that reached the amp; up presses sent. */
     int pressesSent;
     int pressesApplied;
+    int pressesUpSent;
+    /** Highest amp level (in steps) reached since it was last reset by the test. */
+    int peakSteps;
 
     VolumeGuard guard;
 
@@ -175,6 +179,7 @@ final class FakeTv implements VolumeGuard.Env {
                 return;
             }
             ampSteps = Math.max(0, Math.min(ampMaxSteps, ampSteps + direction));
+            peakSteps = Math.max(peakSteps, ampSteps);
             if (direction < 0) pressesApplied++;
             if (coalesceReports) {
                 if (reportPending) return;
@@ -212,6 +217,14 @@ final class FakeTv implements VolumeGuard.Env {
         sendKey(-1);
     }
 
+    @Override public void pressUp() {
+        pressesUpSent++;
+        sendKey(+1);
+        return;
+    }
+
+    @Override public boolean muted() { return muted; }
+
     // --- collaborators ----------------------------------------------------------------
 
     /** In-memory {@link VolumeStore}. */
@@ -219,6 +232,7 @@ final class FakeTv implements VolumeGuard.Env {
         int saved = -1;
         final Map<String, StepModel> models = new HashMap<>();
         boolean restoreOn = true;
+        boolean raiseOn = true;
         int strikes;
         String paused;
         String lastTestResult, lastTestMessage, lastRoute;
@@ -236,6 +250,7 @@ final class FakeTv implements VolumeGuard.Env {
         }
         @Override public boolean restoreEnabled() { return restoreOn; }
         @Override public boolean restoreAllowed() { return restoreOn && paused == null; }
+        @Override public boolean raiseEnabled() { return raiseOn; }
         @Override public boolean addStrike(String reason) {
             if (++strikes >= VolumeStore.MAX_STRIKES) paused = reason;
             return paused != null;

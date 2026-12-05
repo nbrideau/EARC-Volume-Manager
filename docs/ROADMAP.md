@@ -11,6 +11,7 @@ reports from them.
 | License | MIT ([LICENSE](../LICENSE)) | 2026-12-04 |
 | Scope at launch | **Narrow:** TVs that treat ARC/eARC as an *absolute volume* device (Android 14+ AVB, H3 in [DESIGN.md](research/DESIGN.md)). On other TVs, detect them and say "unsupported". Don't try to support full-volume (H2) TVs. | 2026-12-04 |
 | Persistent event log | Built now for our own testing (`EventLog`, `scripts/pull-events.sh`). Reuse it later for public diagnostics. | 2026-12-04 |
+| Raising the volume | Allowed since 2026-12-05: restores raise an amp that woke quieter, up to the saved level and never above it (probe press first, bulk a step short, not while muted, not after lowering in the same restore), and the test restore undoes its own press. Was "only ever lowers". Switch on the setup screen ("Raise the volume", default on; off also skips the test's undo). Needs a wake test on the TV | 2026-12-05 |
 | Distribution | GitHub Releases (signed APK) first. Obtainium-friendly. F-Droid maybe later. Not Play Store for now (review of `specialUse` FGS + accessibility service). | proposed |
 
 ## Remaining work (plan, 2026-12-05)
@@ -86,7 +87,7 @@ The code assumes this exact setup in places. On other setups, these would misbeh
 
 Safety guarantees to state publicly and test:
 
-- [x] It only ever lowers the volume. It never uses `setStreamVolume`.
+- [x] It never goes above the saved level (was "only ever lowers" until 2026-12-05). It never uses `setStreamVolume`.
 - [x] There's a hard cap on presses per restore: `StepModel.budget` (enough for max → 0
       once per amp reset, plus 2) and at most 8 batches.
 - [x] It bails out on anything unexpected: no movement, too little movement, a rise, more
@@ -108,7 +109,7 @@ Watch the `batch:` lines in the event log. The first restore after install probe
       (LATE → "How to fix" shows the vendor page as a QR code).
 - [x] **"Test restore" button:** 1 press down, waits for the reading to settle, judges it
       with `StepModel.check` like a restore batch, and learns the step if it's OK. The saved
-      level is left alone (we never raise the volume; the user presses volume-up to undo).
+      level is left alone, and since 2026-12-05 the test presses volume-up to undo its press.
       The result is stored and shown as the compatibility check. A change of 1 is flagged
       as "probably works, check your amp's display": a 100-step amp and a full-volume TV
       look the same. Tested on the Hisense/PS100: 31 → 25, OK.

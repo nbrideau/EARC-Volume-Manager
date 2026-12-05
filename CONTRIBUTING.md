@@ -72,7 +72,7 @@ adb logcat -s EarcVolume
 - The debug build includes `ProbeReceiver` for experiments; `scripts/check-release.sh`
   makes sure it isn't in release builds.
 
-**Safety rules for changes:** never raise the volume, never call `setStreamVolume`, keep
+**Safety rules for changes:** never go above the saved level, never call `setStreamVolume`, keep
 every restore bounded, and stop rather than guess. A pull request that changes the restore
 loop needs a wake test on real hardware (TEST_PLAN U6/U9), with the event log.
 Releases: [docs/RELEASING.md](docs/RELEASING.md).

@@ -10,14 +10,16 @@ package io.github.nbrideau.earcvolume;
     States:
     TRACKING  – screen on, route settled: user volume changes are learned and shown.
     ARMED     – screen off or ARC gone: changes are ignored (the TV/DAC are tearing down).
-    RESTORING – after boot, wake or ARC (re)connect: any level above the saved one is
-                 pulled back down until it stays put. Never raises volume.
-    TESTING   – the user asked for a test restore: one volume-down press, then check that
-                 the reported level followed ({@link #startTest}).
+    RESTORING – after boot, wake or ARC (re)connect: the level is brought back to the saved
+                 one until it stays put. Down from above; up from below, never past it.
+    TESTING   – the user asked for a test restore: one volume-down press, a check that the
+                 reported level followed, then one volume-up press to undo it ({@link #startTest}).
  
-    Restores press volume-down in batches. After each batch settles, {@link StepModel#check}
-    confirms the level moved by about one amplifier step per press; anything else stops the
-    restore. Each restore also has a press budget and a batch cap. Two suspicious stops in a
+    Restores press in batches. After each batch settles, {@link StepModel#check} (or
+    {@link StepModel#checkUp}) confirms the level moved by about one amplifier step per press;
+    anything else stops the restore. Raising is more careful than lowering: a 1-press probe
+    first, bulk batches a step short, only before anything was lowered in the same restore,
+    and never while muted. Each restore also has a press budget and a batch cap. Two suspicious stops in a
     row pause automatic restore until the user resumes it in the app ({@link VolumeStore}).
  
     Background: see docs/research/DESIGN.md and the TEST_PLAN results log. On the Hisense/PS100
@@ -48,6 +50,10 @@ final class VolumeGuard {
         boolean interactive();
         /** One relative volume-down press on the music stream (a CEC key press on ARC). */
         void pressDown();
+        /** One relative volume-up press on the music stream (a CEC key press on ARC). */
+        void pressUp();
+        /** The music stream is muted: a volume-up press would unmute it. */
+        boolean muted();
     }
 
     /** Persistent state; {@link VolumeStore} on Android. */
@@ -60,6 +66,8 @@ final class VolumeGuard {
         void saveModel(String key, StepModel m);
         boolean restoreEnabled();
         boolean restoreAllowed();
+        /** The user allows volume-up presses (restores from below, the test's undo). */
+        boolean raiseEnabled();
         boolean addStrike(String reason);
         void clearStrikes();
         String pausedReason();
@@ -98,7 +106,7 @@ final class VolumeGuard {
 
     /** Poll interval while restoring. */
     static final long RESTORE_TICK_MS = 200;
-    /** Level must stay at/below saved this long before we trust the route again. */
+    /** Level must stay put (nothing left to press) this long before we trust the route again. */
     static final long RESTORE_STABLE_MS = 3000;
     /** Give up restoring after this long (e.g. DAC switched off). */
     static final long RESTORE_MAX_MS = 60_000;
@@ -112,7 +120,7 @@ final class VolumeGuard {
     /** Amplifier resets (jumps back up) tolerated within one restore. */
     static final int MAX_RESETS = 1;
     /**
-     * Gap between volume-down presses. Each is a CEC <User Control Pressed>/<Release>;
+     * Gap between volume presses. Each is a CEC <User Control Pressed>/<Release>;
      * the DAC applies every press but its <Report Audio Status> lags 2-3 presses behind.
      */
     static final long STEP_INTERVAL_MS = 400;
@@ -171,9 +179,18 @@ final class VolumeGuard {
     /** Step calibration for the amplifier link {@link #modelKey}. */
     private StepModel model = new StepModel();
     private String modelKey;
-    /** Reading when the current batch was planned, and presses sent in it so far. */
+    /** Reading when the current batch was planned, presses sent in it so far, and its direction. */
     private int batchBefore;
     private int batchPresses;
+    private boolean batchUp;
+    /**
+     * Per restore: something was pressed down, so no raising from here on. A down batch lands
+     * at or above the target by design; below it means someone else changed the level.
+     */
+    private boolean lowered;
+    /** Per restore: up batches planned (the first is a 1-press probe), and "muted" logged. */
+    private int upBatches;
+    private boolean mutedLogged;
     /** Per restore: presses sent, batches planned, amplifier resets seen. */
     private int restorePresses;
     private int batches;
@@ -184,6 +201,9 @@ final class VolumeGuard {
     private int testBefore;
     private long testStartedAt;
     private Runnable testListener;
+    /** Test restore: the result, waiting for the undo press to settle; null before that. */
+    private StepModel.Result testResult;
+    private int testAfter;
 
     VolumeGuard(Env env, Store store, Display osd, Log log) {
         this.env = env;
@@ -334,6 +354,9 @@ final class VolumeGuard {
         restorePresses = 0;
         batches = 0;
         resets = 0;
+        lowered = false;
+        upBatches = 0;
+        mutedLogged = false;
         quietRestore = quiet;
         setState(State.RESTORING, why, quiet);
         env.cancel(restoreLoop);
@@ -375,17 +398,27 @@ final class VolumeGuard {
             stableSince = 0;
             return;
         }
-        // Only ever lower, by relative CEC key presses. Do NOT use setStreamVolume: the TV
-        // sends it as <Set Audio Volume Level>, which the SMSL PS100 ACKs but ignores,
-        // leaving the TV's index out of sync with the real DAC level (TEST_PLAN, U4b).
+        // Relative CEC key presses only. Do NOT use setStreamVolume: the TV sends it as
+        // <Set Audio Volume Level>, which the SMSL PS100 ACKs but ignores, leaving the TV's
+        // index out of sync with the real DAC level (TEST_PLAN, U4b).
         if (pendingSteps > 0) {
             if (now - lastWriteAt < STEP_INTERVAL_MS) return;
+            if (batchUp && env.muted()) {
+                // Muted since the batch was planned: volume-up would unmute. Judge what was sent.
+                pendingSteps = 0;
+                return;
+            }
             lastWriteAt = now;
             pendingSteps--;
             batchPresses++;
             restorePresses++;
-            log.d("press down at " + current + "; " + pendingSteps + " left");
-            env.pressDown();
+            log.d("press " + (batchUp ? "up" : "down") + " at " + current + "; " + pendingSteps + " left");
+            if (batchUp) {
+                env.pressUp();
+            } else {
+                lowered = true;
+                env.pressDown();
+            }
             stableSince = 0;
             return;
         }
@@ -403,16 +436,32 @@ final class VolumeGuard {
         if (batchPresses > 0 && !checkBatch(current)) return;
 
         int target = saved();
-        if (current > target && !store.restoreAllowed()) {
+        useModelFor(arc);
+        // Down to the target on the current estimate, never past it; a correction batch
+        // follows if it lands a step above. Unknown amp: one probe press.
+        int down = model.plan(current, target);
+        // Up: only if the user allows it, only before anything was lowered in this restore,
+        // and never while muted. The
+        // first up batch is a 1-press probe (is the reading really the amp's?), later ones
+        // stop a step short and a 1-press batch finishes.
+        int up = lowered || !store.raiseEnabled() ? 0 : model.planUp(current, target);
+        if (up > 0 && env.muted()) {
+            if (!mutedLogged) {
+                mutedLogged = true;
+                log.i("muted: not raising " + current + " to " + target);
+            }
+            up = 0;
+        }
+        if (up > 0) up = upBatches == 0 ? 1 : StepModel.approachUp(up);
+        if ((down > 0 || up > 0) && !store.restoreAllowed()) {
             if (!observeLogged) {
                 observeLogged = true;
                 log.i("restore " + (store.restoreEnabled() ? "paused" : "off")
                         + ": leaving " + current + " (saved " + target + ")");
             }
-        } else if (current > target) {
-            useModelFor(arc);
+        } else if (down > 0 || up > 0) {
             if (++batches > MAX_BATCHES) {
-                stopRestore("still above target after " + MAX_BATCHES + " batches", true);
+                stopRestore("not at target after " + MAX_BATCHES + " batches", true);
                 return;
             }
             int left = model.budget(env.max(), resets) - restorePresses;
@@ -420,20 +469,20 @@ final class VolumeGuard {
                 stopRestore("press budget used up (" + restorePresses + ")", true);
                 return;
             }
-            // Up to the target on the current estimate, never past it; a correction batch
-            // follows if it lands a step above. Unknown amp: one probe press.
-            pendingSteps = Math.min(model.plan(current, target), left);
+            batchUp = up > 0;
+            if (batchUp) upBatches++;
+            pendingSteps = Math.min(batchUp ? up : down, left);
             batchBefore = current;
             batchPresses = 0;
             log.i("restoring " + current + " -> " + target + ": " + pendingSteps
-                    + " step(s) down (" + model + ")");
+                    + " step(s) " + (batchUp ? "up" : "down") + " (" + model + ")");
             stableSince = 0;
             return;
         }
         if (stableSince == 0) {
             stableSince = now;
         } else if (now - stableSince >= RESTORE_STABLE_MS) {
-            if (current <= target) store.clearStrikes(); // not when we only observed above it
+            if (!observeLogged) store.clearStrikes(); // not when we only observed
             setState(State.TRACKING, "restore settled at " + current, quietRestore && restorePresses == 0);
             endRestoringDisplay();
         }
@@ -446,19 +495,30 @@ final class VolumeGuard {
     private boolean checkBatch(int current) {
         int presses = batchPresses;
         batchPresses = 0;
-        StepModel.Result r = model.check(batchBefore, current, presses);
-        String line = "batch: " + presses + " press(es) moved " + batchBefore + " -> " + current + ": " + r;
+        StepModel.Result r = batchUp
+                ? model.checkUp(batchBefore, current, presses, env.max())
+                : model.check(batchBefore, current, presses);
+        String line = "batch: " + presses + " press(es) " + (batchUp ? "up" : "down") + " moved "
+                + batchBefore + " -> " + current + ": " + r;
         if (r == StepModel.Result.OK) {
-            if (!model.learn(batchBefore - current, presses)) {
+            if (!model.learn(Math.abs(current - batchBefore), presses)) {
                 line += ", a press looks dropped: not learned";
             }
             store.saveModel(modelKey, model);
         }
         log.i(line);
         switch (r) {
+            case TOO_LARGE:
+                // Raising: more than the presses explain, so probably an amplifier reset among
+                // them. Count it like one, which also gives the budget room to come back down.
+                if (batchUp && ++resets > MAX_RESETS) {
+                    stopRestore("amplifier reset more than " + MAX_RESETS + " time(s)", false);
+                    return false;
+                }
+                return true;
             case OK:
             case AT_FLOOR:
-            case TOO_LARGE:
+            case AT_CEILING:
                 return true; // re-plan from the new reading (learned only if OK)
             case RESET:
                 if (++resets > MAX_RESETS) {
@@ -468,6 +528,9 @@ final class VolumeGuard {
                 return true;
             case ROSE:
                 stopRestore("level rose during restore; someone else is adjusting", false);
+                return false;
+            case FELL:
+                stopRestore("level fell while raising; someone else is adjusting", false);
                 return false;
             default: // NO_EFFECT, TOO_SMALL
                 stopRestore("presses didn't move the level as expected (" + r
@@ -519,9 +582,10 @@ final class VolumeGuard {
     /**
      * Sends one volume-down press and checks that the reported level follows, like one restore
      * batch. Doubles as the compatibility check: on a full-volume TV the reading won't move.
-     * The saved level is left alone (we never raise the volume, so the user presses volume-up
-     * to undo). Returns null if the test started, else why it can't run now. {@code listener}
-     * runs when the result is in {@link VolumeStore#lastTestResult}.
+     * Then one volume-up press puts the level back (not when it rose by itself, while muted,
+     * or with raising switched off); the saved level is left alone throughout. Returns null if the test started, else
+     * why it can't run now. {@code listener} runs when the result is in
+     * {@link VolumeStore#lastTestResult}.
      */
     String startTest(Runnable listener) {
         if (state == State.TESTING) return "A test is already running.";
@@ -540,6 +604,7 @@ final class VolumeGuard {
         testBefore = before;
         testStartedAt = now;
         testListener = listener;
+        testResult = null;
         lastSeenVolume = before;
         lastSeenVolumeChangeAt = now;
         setState(State.TESTING, "test restore from " + before);
@@ -583,15 +648,36 @@ final class VolumeGuard {
                 env.post(this, RESTORE_TICK_MS);
                 return;
             }
+            if (testResult != null) {
+                // The undo press has settled (or timed out).
+                log.i("test: undo press moved " + testAfter + " -> " + cur);
+                setState(State.TRACKING, "test done");
+                osd.show(cur, env.max());
+                finishTest(testResult, describeTest(testResult, testBefore, testAfter)
+                        + " Volume-up pressed once to put it back.");
+                return;
+            }
             StepModel.Result r = model.check(testBefore, cur, 1);
             log.i("test: 1 press moved " + testBefore + " -> " + cur + ": " + r);
             if (r == StepModel.Result.OK) {
                 model.learn(testBefore - cur, 1);
                 store.saveModel(modelKey, model);
             }
+            if (r != StepModel.Result.ROSE && r != StepModel.Result.RESET && !env.muted()
+                    && store.raiseEnabled()) {
+                // Undo, and stay in TESTING so the undo isn't learned as the user's level.
+                testResult = r;
+                testAfter = cur;
+                testStartedAt = now;
+                lastWriteAt = now;
+                env.pressUp();
+                env.post(this, RESTORE_TICK_MS);
+                return;
+            }
             setState(State.TRACKING, "test done");
             osd.show(cur, env.max());
-            finishTest(r, describeTest(r, testBefore, cur));
+            finishTest(r, describeTest(r, testBefore, cur)
+                    + (store.raiseEnabled() ? "" : " Press volume-up to undo."));
         }
     };
 
@@ -614,7 +700,7 @@ final class VolumeGuard {
                             + " and also what a TV that doesn't report the amp's level does.";
                 }
                 return moved + "Works: the TV reports your amplifier's real volume, so restores"
-                        + " can bring it back down. Press volume-up to undo.";
+                        + " can bring it back to your level.";
             case AT_FLOOR:
                 return moved + "Reached 0, so the step couldn't be measured. Turn the volume up"
                         + " and test again.";

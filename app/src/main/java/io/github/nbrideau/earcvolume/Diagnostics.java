@@ -55,6 +55,7 @@ final class Diagnostics {
         String paused = store.pausedReason();
         line(s, "Auto restore", !store.restoreEnabled() ? "off (display only)"
                 : paused == null ? "on" : "PAUSED: " + paused);
+        line(s, "Raise volume", store.raiseEnabled() ? "on" : "off (lower only)");
         long bootS = store.bootStartS();
         line(s, "Boot start", bootS < 0 ? "unknown"
                 : bootS + " s after boot" + (store.bootLate() ? " (LATE)" : ""));
@@ -91,7 +92,7 @@ final class Diagnostics {
         s.append("Volume ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC)).append('/').append(max)
                 .append(", saved ").append(store.getSaved(max)).append(am.isVolumeFixed() ? ", FIXED" : "")
                 .append("; restore ").append(!store.restoreEnabled() ? "off" : paused == null ? "on"
-                        : "PAUSED: " + paused)
+                        : "PAUSED: " + paused).append(store.raiseEnabled() ? "" : ", no raise")
                 .append("; test ").append(test == null ? "not run"
                         : test + " " + DateFormat.format("MM-dd HH:mm", store.lastTestAt()))
                 .append('\n');

@@ -154,8 +154,8 @@ public class SetupWizardActivity extends AppCompatActivity {
                 m = R.drawable.ic_mark_info;
                 t = "Welcome";
                 b = "eARC Volume shows your amplifier's volume on screen, as a number, whenever"
-                        + " you change it. It can also bring the amplifier back down to your"
-                        + " chosen level when the TV wakes; it only ever lowers the volume.\n\nA"
+                        + " you change it. It can also bring the amplifier back to your"
+                        + " chosen level when the TV wakes.\n\nA"
                         + " few quick steps follow. Use the"
                         + " remote's arrows and OK. You can skip any step and come back later"
                         + " from \"" + getString(R.string.open_wizard) + "\".";
@@ -183,7 +183,7 @@ public class SetupWizardActivity extends AppCompatActivity {
                 m = R.drawable.ic_mark_info;
                 t = "Your volume";
                 b = "Set the volume you like with the remote, as usual. That's the level the app"
-                        + " brings it back down to after the TV wakes. Change it whenever you"
+                        + " brings it back to after the TV wakes. Change it whenever you"
                         + " like: the app follows.";
                 s = arc == null ? "Waiting for HDMI ARC/eARC (step 2)."
                         : "Saved " + store.getSaved(max) + " of " + max + ", now "
@@ -193,8 +193,9 @@ public class SetupWizardActivity extends AppCompatActivity {
                 String r = store.lastTestResult();
                 t = "Test restore";
                 b = "Sends one volume-down press and checks that the TV reports the amplifier's"
-                        + " new level. That's how the app knows it can work on your setup. Press"
-                        + " volume-up afterwards to undo.";
+                        + " new level, then presses volume-up to put it back (unless raising is"
+                        + " off on the setup screen). That's how the app"
+                        + " knows it can work on your setup.";
                 ok = "OK".equals(r) && !testing;
                 if (testing) {
                     m = R.drawable.ic_mark_info;

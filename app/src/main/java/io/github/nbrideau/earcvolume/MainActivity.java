@@ -89,6 +89,7 @@ public class MainActivity extends AppCompatActivity {
         boolean restoreOn = store.restoreEnabled();
 
         restoreRow(restoreOn);
+        if (restoreOn) raiseRow();
         outputRow(arc);
         testRow(restoreOn);
         savedLevelRow(am, max, arc);
@@ -108,10 +109,23 @@ public class MainActivity extends AppCompatActivity {
                     + " it comes up.", getString(R.string.turn_on), v -> setRestore(true));
         } else if (paused == null) {
             row(Mark.OK, "Automatic restore", "On. After the TV wakes, the volume is brought back"
-                    + " down to your saved level.", getString(R.string.turn_off), v -> confirmTurnOff());
+                    + " to your saved level.", getString(R.string.turn_off), v -> confirmTurnOff());
         } else {
             row(Mark.BAD, "Automatic restore", "Paused: " + paused + "\nRun Test restore below. If"
                     + " it works, resume.", getString(R.string.resume_restore), v -> resumeRestore());
+        }
+        return;
+    }
+
+    private void raiseRow() {
+        if (store.raiseEnabled()) {
+            row(Mark.OK, "Raise the volume", "On. If the amplifier wakes quieter than your saved"
+                    + " level, it's brought up to it, never above.", getString(R.string.turn_off),
+                    v -> setRaise(false));
+        } else {
+            row(Mark.INFO, "Raise the volume", "Off: the app only brings the volume down. An"
+                    + " amplifier that wakes quieter stays quiet.", getString(R.string.turn_on),
+                    v -> setRaise(true));
         }
         return;
     }
@@ -143,7 +157,9 @@ public class MainActivity extends AppCompatActivity {
         } else if (test == null) {
             tm = Mark.WARN;
             td = "Not run yet. Sends one volume-down press and checks that the TV reports the"
-                    + " amplifier's new level. This is how the app knows it can work on your setup.";
+                    + " amplifier's new level" + (store.raiseEnabled()
+                    ? ", then presses volume-up to put it back." : ".")
+                    + " This is how the app knows it can work on your setup.";
         } else {
             tm = "OK".equals(test) ? Mark.OK
                     : "NO_EFFECT".equals(test) || "TOO_SMALL".equals(test) ? Mark.BAD : Mark.WARN;
@@ -163,7 +179,7 @@ public class MainActivity extends AppCompatActivity {
     private void savedLevelRow(AudioManager am, int max, AudioDeviceInfo arc) {
         StringBuilder sl = new StringBuilder("Saved ").append(store.getSaved(max)).append(" of ")
                 .append(max).append(", now ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC))
-                .append(". Change the volume as usual to set it; the app only ever lowers it.");
+                .append(". Change the volume as usual to set it; the app brings it back to this after a wake.");
         StepModel m = arc != null ? store.loadModel(ArcRoute.key(arc)) : null;
         if (m != null) {
             sl.append("\nAmp step: ").append(m.known()
@@ -263,6 +279,14 @@ public class MainActivity extends AppCompatActivity {
         store.setRestoreEnabled(on);
         if (on) VolumeGuardService.start(this, "restore turned on"); // restore now if needed
         refresh();
+    }
+
+    private void setRaise(boolean on) {
+        EventLog.i("user turned volume raising " + (on ? "on" : "off"));
+        store.setRaiseEnabled(on);
+        if (on) VolumeGuardService.start(this, "raising turned on"); // restore now if needed
+        refresh();
+        return;
     }
 
     private void remeasure(String key) {

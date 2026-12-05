@@ -9,7 +9,7 @@ number, every time you press volume.
 ![eARC Volume's display at the bottom, "Volume 56" with a bar; the TV's own slider on the right shows no number](docs/images/volume-display.png)
 
 **It also stops the blast.** Many of these setups come back at 100 after standby or a power
-cut. The app remembers the volume you chose and brings it back down when the TV wakes. If
+cut. The app remembers the volume you chose and brings it back when the TV wakes. If
 you only want the number, turn that part off.
 
 > [!WARNING]
@@ -63,8 +63,8 @@ information), and the line under the title says how things stand.
 ![Setup screen: all set, automatic restore on, HDMI ARC output, test restore passed](docs/images/setup.png)
 
 1. **Audio output** should say HDMI ARC or eARC.
-2. Press **Test restore**. It presses volume-down once and checks the TV reported it.
-   Press volume-up afterwards to undo: the test doesn't change your saved level.
+2. Press **Test restore**. It presses volume-down once, checks the TV reported it, then
+   presses volume-up to put it back. The test doesn't change your saved level.
 3. **Volume display:** as above.
 4. **Battery optimisation** is optional, and only shown if your TV has a screen for it.
    Restores worked without it on the TVs tested so far.
@@ -83,7 +83,9 @@ setting, set it. Automatic restore is for when that isn't possible, and for powe
 
 ## Safety promises
 
-- It **only ever lowers** the volume. Nothing in the app raises it.
+- It **never goes above your saved level.** It brings a loud amp down to it, and a quiet
+  one up to it, carefully: one test press first, and never while the TV is muted. Don't
+  want it raising at all? Turn off **Raise the volume** on the setup screen.
 - **Hard limits** on presses per restore. It **stops** on anything unexpected, and pauses
   itself after two suspicious restores in a row.
 - **No internet permission.** Nothing leaves the TV.
@@ -93,7 +95,6 @@ for the internet permission.
 
 ## Limitations
 
-- It can't raise the volume, so an amp that wakes up quieter than you left it stays quiet.
 - Restoring takes a few seconds after the TV wakes, and you may hear the first moment of
   sound at the higher level. Keep the amp's own master volume sensible.
 - Full-volume TVs (presses don't change the reported level) aren't supported. The app
