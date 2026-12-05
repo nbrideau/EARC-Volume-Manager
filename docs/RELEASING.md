@@ -60,3 +60,8 @@ calibration).
    signs the APK, verifies the signature and `check-release.sh`, and publishes a
    **pre-release** with the APK and its SHA-256. Edit the notes, and untick pre-release
    once it has been tested on more than one TV.
+
+To try the pipeline without a real release, push a release candidate tag such as
+`v0.1.0-rc1` (`v<versionName>-rcN`, no version bump needed). It builds and publishes the
+same way. Check the signing cert SHA-256 in the "Check signature" step log, then delete it:
+`gh release delete v0.1.0-rc1 --cleanup-tag`.

@@ -1,6 +1,7 @@
 name: Release
 
 # Push a tag v<versionName> (e.g. v0.1.0) to build, sign and publish a pre-release.
+# A release candidate tag v<versionName>-rcN (e.g. v0.1.0-rc1) builds the same way.
 on:
   push:
     tags: ['v*']
@@ -22,8 +23,8 @@ jobs:
       - name: Tag must match versionName
         run: |
           name=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-          if [ "v$name" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME doesn't match versionName $name"; exit 1
+          if ! grep -Eqx "v${name//./\\.}(-rc[0-9]+)?" <<<"$GITHUB_REF_NAME"; then
+            echo "Tag $GITHUB_REF_NAME doesn't match versionName $name (v$name or v$name-rcN)"; exit 1
           fi
 
       - name: Decode signing key
