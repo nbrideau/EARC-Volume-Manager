@@ -1,14 +1,10 @@
 package io.github.nbrideau.earcvolume;
 
-import android.annotation.SuppressLint;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
-import android.net.Uri;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -31,10 +27,6 @@ public class MainActivity extends AppCompatActivity {
     /** In order of severity, for the summary line. */
     private enum Mark { INFO, OK, WARN, BAD }
 
-    /** Focus is mainly shown by the button filling light grey; a slight grow helps across the room. */
-    private static final View.OnFocusChangeListener GROW_ON_FOCUS = (view, has) ->
-            view.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(120);
-
     private VolumeStore store;
     private LinearLayout checks;
     private TextView summary;
@@ -52,10 +44,16 @@ public class MainActivity extends AppCompatActivity {
         store = new VolumeStore(this);
         checks = findViewById(R.id.checks);
         summary = findViewById(R.id.summary);
-        findViewById(R.id.open_diagnostics).setOnFocusChangeListener(GROW_ON_FOCUS);
+        findViewById(R.id.open_diagnostics).setOnFocusChangeListener(SetupActions.GROW_ON_FOCUS);
         findViewById(R.id.open_diagnostics).setOnClickListener(
                 v -> startActivity(new Intent(this, DiagnosticsActivity.class)));
+        findViewById(R.id.open_wizard).setOnFocusChangeListener(SetupActions.GROW_ON_FOCUS);
+        findViewById(R.id.open_wizard).setOnClickListener(
+                v -> startActivity(new Intent(this, SetupWizardActivity.class)));
         VolumeGuardService.start(this, "app opened");
+        if (savedInstanceState == null && !store.setupDone()) {
+            startActivity(new Intent(this, SetupWizardActivity.class));
+        }
     }
 
     @Override
@@ -166,7 +164,7 @@ public class MainActivity extends AppCompatActivity {
             row(Mark.WARN, "Volume display", "Plain pop-up messages only. For a proper volume"
                     + " display, turn on \"" + getString(R.string.a11y_label) + "\" in"
                     + " Accessibility. It does not read your screen.",
-                    getString(R.string.open_a11y_settings), v -> openAccessibility());
+                    getString(R.string.open_a11y_settings), v -> SetupActions.openAccessibility(this));
         } else {
             row(Mark.OK, "Volume display", "On (" + osd + ")", null, null);
         }
@@ -177,7 +175,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             row(Mark.WARN, "Battery optimisation", "Not exempt. Some TVs stop background apps in"
                     + " standby, so the volume isn't restored on wake.",
-                    getString(R.string.allow), v -> requestBatteryExemption());
+                    getString(R.string.allow), v -> SetupActions.requestBatteryExemption(this));
         }
 
         // Start at boot
@@ -246,39 +244,6 @@ public class MainActivity extends AppCompatActivity {
         refresh();
     }
 
-    private void openAccessibility() {
-        if (!tryStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) {
-            explain("Open Settings > Accessibility on the TV and turn on \""
-                    + getString(R.string.a11y_label) + "\".");
-        }
-    }
-
-    @SuppressLint("BatteryLife") // not on Play; restoring on wake is the app's whole job
-    private void requestBatteryExemption() {
-        Intent ask = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:" + getPackageName()));
-        if (tryStart(ask)) return;
-        if (tryStart(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) return;
-        explain("This TV has no screen for it. From a computer with adb:\n\n"
-                + "adb shell dumpsys deviceidle whitelist +" + getPackageName());
-    }
-
-    private boolean tryStart(Intent i) {
-        try {
-            startActivity(i);
-            return true;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            EventLog.w("no activity for " + i.getAction(), e);
-            return false;
-        }
-    }
-
-    private void explain(String text) {
-        new MaterialAlertDialogBuilder(this).setMessage(text)
-                .setPositiveButton(android.R.string.ok, null).show()
-                .getButton(AlertDialog.BUTTON_POSITIVE).requestFocus(); // else nothing looks focused
-    }
-
     /** Adds a check row. Returns its button, or a hidden one if it has none. */
     private Button row(Mark mark, String title, String detail, String action, View.OnClickListener click) {
         View r = getLayoutInflater().inflate(R.layout.check_row, checks, false);
@@ -297,7 +262,7 @@ public class MainActivity extends AppCompatActivity {
             b.setVisibility(View.VISIBLE);
             b.setTag(title); // to restore focus after a rebuild
             b.setOnClickListener(click);
-            b.setOnFocusChangeListener(GROW_ON_FOCUS);
+            b.setOnFocusChangeListener(SetupActions.GROW_ON_FOCUS);
         }
         checks.addView(r);
         if (mark.ordinal() > worst.ordinal()) worst = mark;

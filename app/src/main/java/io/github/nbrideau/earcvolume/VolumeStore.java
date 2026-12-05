@@ -26,6 +26,7 @@ final class VolumeStore implements VolumeGuard.Store {
     private static final String KEY_TEST_RESULT = "test_result";
     private static final String KEY_TEST_MESSAGE = "test_message";
     private static final String KEY_TEST_AT = "test_at";
+    private static final String KEY_SETUP_DONE = "setup_done";
     private static final String STEP = "step|";
     private static final String SAMPLES = "samples|";
     private static final String WEIGHT = "weight|";
@@ -151,6 +152,16 @@ final class VolumeStore implements VolumeGuard.Store {
     /** Wall-clock time of the last test restore, or 0. */
     long lastTestAt() {
         return prefs.getLong(KEY_TEST_AT, 0);
+    }
+
+    // --- first-run setup wizard ----------------------------------------------------------
+
+    boolean setupDone() {
+        return prefs.getBoolean(KEY_SETUP_DONE, false);
+    }
+
+    void setSetupDone() {
+        prefs.edit().putBoolean(KEY_SETUP_DONE, true).apply();
     }
 
     // --- diagnostics ---------------------------------------------------------------------

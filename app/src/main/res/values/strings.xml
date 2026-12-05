@@ -19,4 +19,9 @@
     <string name="loading">Loading…</string>
     <string name="report_title">Report your TV</string>
     <string name="report_hint">Scan with your phone to open a GitHub issue with these diagnostics filled in. Read it before you submit: the TV itself sends nothing.</string>
+    <string name="open_wizard">Setup guide</string>
+    <string name="wizard_back">Back</string>
+    <string name="wizard_next">Next</string>
+    <string name="wizard_skip">Skip</string>
+    <string name="wizard_finish">Finish</string>
 </resources>
