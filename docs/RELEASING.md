@@ -21,6 +21,10 @@ and that's what happens to everyone. So:
    password manager. Never commit it: `.gitignore` covers `*.jks`, `*.keystore` and
    `keystore.properties`.
 
+   The current key (created 2026-12-04, RSA 4096, alias `earc-volume`) has this cert
+   SHA-256. CI's "Check signature" step must print the same:
+   `6a5f0447579802b90c74cd8f91fc386895b53c98aa55aa33575522678f573c56`.
+
 3. Add the GitHub repository secrets (Settings → Secrets and variables → Actions):
 
    | Secret | Value |

@@ -21,7 +21,7 @@ Background: [DESIGN.md](../research/DESIGN.md), "Hisense boot-start block", and 
 ## Boot-time service queue (no fix needed)
 
 Hisense firmware also queues every service that asks to start during boot, and releases
-the queue about 15 s after the home screen appears, one service every 0.3 s. Since B3 the
+the queue about 15 s after the home screen appears, one service every 0.3 s. The
 app doesn't wait for its service: the restore starts as soon as the app's process does,
 so the queue costs nothing (restore settled 38.6 s after boot, while the service was held
 back until 42 s). The diagnostics may show `service start held back … s`; that's expected.

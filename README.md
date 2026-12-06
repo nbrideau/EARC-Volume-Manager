@@ -18,16 +18,19 @@ bar with no number, or nothing on screen at all. eARC Volume does two things:
 > `adb` command before the app starts on time at boot. With automatic restore on, the app
 > presses your TV's volume keys for you. See [Safety](#safety) for its limits, and keep
 > your amplifier's own volume at a sensible level while you try it.
+>
+> **Built with AI.** The code and docs were written by Claude, Anthropic's AI, under the
+> direction of an experienced software engineer: see [How it was made](#how-it-was-made).
 
 ## Contents
 
 - [What you need](#what-you-need)
-- [Before you install: is it your hardware?](#before-you-install-is-it-your-hardware)
 - [Install](#install)
 - [Set up](#set-up)
 - [Safety](#safety)
 - [Limitations](#limitations)
 - [Help test it](#help-test-it)
+- [How it was made](#how-it-was-made)
 - [More](#more)
 
 ## What you need
@@ -41,13 +44,6 @@ bar with no number, or nothing on screen at all. eARC Volume does two things:
 - **A TV that reports the amp's real volume** (*absolute volume*). Many do, some don't,
   and both the number and the restore depend on it. The app's **Test restore** button
   tells you which yours is: see [How it works](docs/HOW_IT_WORKS.md).
-
-## Before you install: is it your hardware?
-
-If the jump to 100 is what bothers you, it's often the amplifier cold-starting at its
-power-on default. If it's powered from a **USB port on the TV**, that port may switch off
-in standby: **try a separate USB power supply first.** If your amp has a "power-on volume"
-setting, set it. Automatic restore is for when neither is possible, and for power cuts.
 
 ## Install
 
@@ -136,6 +132,13 @@ in, which you review before submitting. Results go in the
 [compatibility list](docs/COMPATIBILITY.md).
 
 ![Diagnostics screen: event log on the left, report QR code on the right (blurred here)](docs/images/diagnostics.png)
+
+## How it was made
+
+To be upfront about it: Claude, Anthropic's AI (working through Claude Code), wrote this
+app's code and documentation. It was directed by an experienced software engineer, who
+set the goals and design decisions, tested it on a real TV and amp, and has read the
+code.
 
 ## More
 
