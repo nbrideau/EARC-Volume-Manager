@@ -54,18 +54,41 @@ calibration).
 
 1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
 2. Re-run the wake and power-cycle tests ([TEST_PLAN](research/TEST_PLAN.md) U6/U7/U9) on that build.
-3. Commit, then tag and push:
+3. Write the release notes (see below) before tagging.
+4. Commit, then tag and push:
 
    ```sh
    git tag v0.1.0 && git push origin v0.1.0
    ```
 
-4. The workflow checks that the tag matches `versionName`, runs the unit tests, builds and
+5. The workflow checks that the tag matches `versionName`, runs the unit tests, builds and
    signs the APK, verifies the signature and `check-release.sh`, and publishes a
-   **pre-release** with the APK and its SHA-256. Edit the notes, and untick pre-release
-   once it has been tested on more than one TV.
+   **pre-release** with the APK and its SHA-256. Replace its generated notes with yours
+   (`gh release edit <tag> --notes-file <file>`), and untick pre-release once it
+   has been tested on more than one TV.
 
 To try the pipeline without a real release, push a release candidate tag such as
 `v0.1.0-rc1` (`v<versionName>-rcN`, no version bump needed). It builds and publishes the
-same way. Check the signing cert SHA-256 in the "Check signature" step log, then delete it:
+same way, and gets release notes like any release. Check the signing cert SHA-256
+in the "Check signature" step log. Delete rcs once they've served their purpose:
 `gh release delete v0.1.0-rc1 --cleanup-tag`.
+
+### Release notes
+
+Every release gets proper, hand-written release notes, release candidates included.
+GitHub's generated notes are only a "Full Changelog" link, and a commit log isn't notes.
+Write them for someone with the TV and an amplifier, not for a developer:
+
+- **Summary:** one or two sentences: what this release is and who should update.
+- **New:** features, in user terms (what you see, where to find it).
+- **Changed and fixed:** behaviour that's different, and bugs fixed, with what the
+  user would have noticed.
+- **After updating:** anything to check or redo: a setting that moved, a permission to
+  grant again, a test to re-run. Say so if there's nothing.
+- **Known issues:** what's still wrong or untested, with workarounds.
+- **Tested on:** the TVs, Android versions and amplifiers this build ran on, and for how
+  long (nights, power cycles).
+- **Install:** the APK name, its SHA-256 (also in the `.sha256` asset), and that it
+  updates an earlier release in place, settings kept, since the signing key is the same.
+
+Compare against the previous release (`git log <prev-tag>..<tag>`) so nothing is missed.
