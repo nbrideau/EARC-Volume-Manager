@@ -4,7 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
-    Persists the user's last chosen ARC/eARC volume, per-amplifier step calibration, restore
+    Persists the user's last chosen ARC/eARC volume, step calibration and the amplifier last
+    seen per link, restore
     health, boot-start timing and the volume pop-up's size, in device-protected storage so it is readable before first
     unlock (direct boot).
     
@@ -39,6 +40,7 @@ final class VolumeStore implements VolumeGuard.Store {
     private static final String SAMPLES = "samples|";
     private static final String WEIGHT = "weight|";
     private static final String USER_DELTA = "user_delta|";
+    private static final String AMP = "amp|";
 
     private final SharedPreferences prefs;
 
@@ -76,9 +78,21 @@ final class VolumeStore implements VolumeGuard.Store {
     }
 
     /** Forgets the step and user-press reference, e.g. after swapping amplifiers. */
-    void resetModel(String key) {
+    @Override
+    public void resetModel(String key) {
         prefs.edit().remove(STEP + key).remove(SAMPLES + key).remove(WEIGHT + key)
                 .remove(USER_DELTA + key).apply();
+    }
+
+    @Override
+    public String lastAmp(String key) {
+        return prefs.getString(AMP + key, null);
+    }
+
+    @Override
+    public void setLastAmp(String key, String amp) {
+        prefs.edit().putString(AMP + key, amp).apply();
+        return;
     }
 
     @Override

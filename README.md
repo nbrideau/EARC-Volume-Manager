@@ -105,8 +105,10 @@ Then set the volume you like with the remote, as usual. That's the level it rest
   sound at the higher level. Keep the amp's own master volume sensible.
 - Full-volume TVs (presses don't change the reported level) aren't supported. The app
   detects them and stops.
-- The step calibration is per TV, not per amp. After swapping amps, the first restore may
-  stop as a mismatch. Press **Test restore** to re-learn.
+- The step calibration is per TV port, not per amp. The app recognises a different amp by
+  the audio formats it reports and measures the step again by itself, but two amps that
+  report the same formats (two stereo DACs, say) look the same. After such a swap, if a
+  restore stops as a mismatch, press **Re-measure**.
 - Some TV makers delay apps at boot. See the [vendor notes](docs/vendors/).
 
 ## Help test it

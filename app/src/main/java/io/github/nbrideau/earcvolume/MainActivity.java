@@ -189,7 +189,8 @@ public class MainActivity extends AppCompatActivity {
                     ? String.format(Locale.US, "%.1f per press (measured %d time%s)", m.step, m.samples,
                             m.samples == 1 ? "" : "s")
                     : "not measured yet");
-            if (m.known()) sl.append("\nChanged amplifier? Re-measure so restores aren't stopped as a mismatch.");
+            if (m.known()) sl.append("\nA different amplifier is measured again by itself. If restores"
+                    + " stop as a mismatch after a swap, Re-measure.");
         }
         if (m != null && (m.known() || m.minUserDelta > 0)) {
             row(Mark.INFO, "Saved level", sl.toString(), getString(R.string.remeasure),

@@ -45,6 +45,7 @@ final class Diagnostics {
         line(s, "Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
         line(s, "Route", arc != null ? ArcRoute.describe(arc)
                 : "not ARC/eARC (last: " + store.lastRoute() + ")");
+        line(s, "Amplifier", ampLine(store, arc));
         line(s, "Volume", am.getStreamVolume(AudioManager.STREAM_MUSIC) + " / " + max
                 + ", saved " + store.getSaved(max) + (am.isVolumeFixed() ? ", FIXED" : ""));
         line(s, "Behaviour guess", behaviourGuess(am, store, arc, model));
@@ -88,7 +89,8 @@ final class Diagnostics {
         s.append("TV ").append(Build.BRAND).append(" / ").append(Build.MANUFACTURER).append(' ')
                 .append(Build.MODEL).append('\n');
         s.append("Route ").append(arc != null ? ArcRoute.describe(arc)
-                : "none (last " + store.lastRoute() + ")").append('\n');
+                : "none (last " + store.lastRoute() + ")")
+                .append("; amp ").append(ampLine(store, arc)).append('\n');
         s.append("Volume ").append(am.getStreamVolume(AudioManager.STREAM_MUSIC)).append('/').append(max)
                 .append(", saved ").append(store.getSaved(max)).append(am.isVolumeFixed() ? ", FIXED" : "")
                 .append("; restore ").append(!store.restoreEnabled() ? "off" : paused == null ? "on"
@@ -122,6 +124,15 @@ final class Diagnostics {
         // Test passed but the step was forgotten since (Re-measure, or a new amp link).
         if ("OK".equals(test)) return "probably absolute volume: Test restore passed, step reset since; re-measured on the next restore";
         return "unknown: run Test restore";
+    }
+
+    /** What the amp reports about itself, else the last one recorded on this link. */
+    private static String ampLine(VolumeStore store, AudioDeviceInfo arc) {
+        if (arc == null) return "n/a";
+        String now = ArcRoute.amp(arc);
+        if (now != null) return now;
+        String last = store.lastAmp(ArcRoute.key(arc));
+        return last != null ? "not reported (last " + last + ")" : "not reported";
     }
 
     static String osdMode(Context c) {

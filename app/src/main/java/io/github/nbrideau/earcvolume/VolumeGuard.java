@@ -64,6 +64,11 @@ final class VolumeGuard {
         void setSaved(int volume);
         StepModel loadModel(String key);
         void saveModel(String key, StepModel m);
+        /** Forgets the step calibration for a link, so it's measured again. */
+        void resetModel(String key);
+        /** The amplifier last seen on a link ({@link Arc#amp}), or null. */
+        String lastAmp(String key);
+        void setLastAmp(String key, String amp);
         boolean restoreEnabled();
         boolean restoreAllowed();
         /** The user allows volume-up presses (restores from below, the test's undo). */
@@ -92,14 +97,26 @@ final class VolumeGuard {
 
     /** An ARC/eARC output, without the Android type ({@link ArcRoute#arc}). */
     static final class Arc {
+        /** The link: TV port and type. The step model is stored under it. */
         final String key;
         final String description;
         final boolean earc;
+        /**
+         * The amplifier on the link, from what it reports about itself ({@link ArcRoute#amp}),
+         * or null while it hasn't reported yet. Two amps that report the same audio formats
+         * look the same.
+         */
+        final String amp;
 
         Arc(String key, String description, boolean earc) {
+            this(key, description, earc, null);
+        }
+
+        Arc(String key, String description, boolean earc, String amp) {
             this.key = key;
             this.description = description;
             this.earc = earc;
+            this.amp = amp;
         }
     }
 
@@ -447,6 +464,8 @@ final class VolumeGuard {
 
         int target = saved();
         useModelFor(arc);
+        // Here and not on ARC added: the route has settled and the amp has reported itself.
+        checkAmp(arc);
         // Down to the target on the current estimate, never past it; a correction batch
         // follows if it lands a step above. Unknown amp: one probe press.
         int down = model.plan(current, target);
@@ -574,6 +593,28 @@ final class VolumeGuard {
         log.i("route " + arc.description + (arc.earc ? " (eARC: untested)" : "") + "; " + model);
     }
 
+    /**
+     * Notices a different amplifier on the link: the step model belonged to the old one, so
+     * it's reset and measured again (one probe press on the next restore, or the test). The
+     * first amp seen on a link is only recorded, so an update keeps its calibration.
+     */
+    private void checkAmp(Arc arc) {
+        if (arc.amp == null) return; // not reported yet: nothing to compare
+        String known = store.lastAmp(arc.key);
+        if (arc.amp.equals(known)) return;
+        store.setLastAmp(arc.key, arc.amp);
+        if (known == null) {
+            log.i("amplifier on " + arc.description + ": " + arc.amp);
+            return;
+        }
+        log.i("amplifier changed on " + arc.description + ": was " + known + ", now " + arc.amp
+                + "; step model reset (was " + model + "), measured again on this restore");
+        store.resetModel(arc.key);
+        model = store.loadModel(arc.key);
+        modelKey = arc.key;
+        return;
+    }
+
     private void showRestoring() {
         if (restoringShown) return;
         restoringShown = true;
@@ -613,6 +654,7 @@ final class VolumeGuard {
         int before = env.current();
         if (before <= 0) return "The volume is at 0. Turn it up a little first.";
         useModelFor(arc);
+        checkAmp(arc);
         testBefore = before;
         testStartedAt = now;
         testListener = listener;

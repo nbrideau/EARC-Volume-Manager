@@ -664,4 +664,51 @@ public class VolumeGuardTest {
         assertTrue(tv.pressesSent + " > " + budget, tv.pressesSent <= budget);
         assertEquals(31, tv.ampLevel());
     }
+
+    // --- amplifier changes ---------------------------------------------------------------
+
+    /** Swapped amps: the old step model is dropped and the restore probes with one press. */
+    @Test
+    public void newAmpResetsStepModelAndRestoreMeasuresAgain() {
+        store.amps.put("arc|test", "sad:0a7f07");
+        running(HOUR, 31, 31, learned());
+        standby();
+        tv.amp = "sad:0f7f07,15071e";
+        wakeColdAmp();
+        assertEquals(VolumeGuard.State.TRACKING, guard.state());
+        assertEquals(31, tv.ampLevel());
+        assertEquals("sad:0f7f07,15071e", store.amps.get("arc|test"));
+        assertTrue(log.lines.stream().anyMatch(l -> l.contains("amplifier changed")));
+        assertTrue(log.lines.stream().anyMatch(l -> l.contains(": 1 step(s) down")));
+        StepModel m = store.loadModel("arc|test");
+        assertTrue(m.known());
+        assertEquals(0, m.minUserDelta); // the old amp's key-press reference is gone too
+    }
+
+    /** First amp seen on a link (e.g. after updating the app): recorded, calibration kept. */
+    @Test
+    public void firstAmpSeenKeepsStepModel() {
+        running(HOUR, 31, 31, learned());
+        standby();
+        wakeColdAmp();
+        assertEquals(31, tv.ampLevel());
+        assertEquals("sad:0a7f07", store.amps.get("arc|test"));
+        assertFalse(log.lines.stream().anyMatch(l -> l.contains("amplifier changed")));
+        assertFalse(log.lines.stream().anyMatch(l -> l.contains(": 1 step(s) down")));
+        assertEquals(6, store.loadModel("arc|test").minUserDelta);
+    }
+
+    /** An amp that hasn't reported itself yet is not a change. */
+    @Test
+    public void unreportedAmpIsNotAChange() {
+        store.amps.put("arc|test", "sad:0a7f07");
+        running(HOUR, 31, 31, learned());
+        standby();
+        tv.amp = null;
+        wakeColdAmp();
+        assertEquals(31, tv.ampLevel());
+        assertEquals("sad:0a7f07", store.amps.get("arc|test"));
+        assertFalse(log.lines.stream().anyMatch(l -> l.contains("amplifier")));
+        assertEquals(6, store.loadModel("arc|test").minUserDelta);
+    }
 }

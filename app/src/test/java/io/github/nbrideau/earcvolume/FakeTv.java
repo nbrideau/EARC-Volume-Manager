@@ -43,6 +43,8 @@ final class FakeTv implements VolumeGuard.Env {
     int index;
     boolean absolute;
     boolean arcPresent;
+    /** What the amp reports about itself ({@link VolumeGuard.Arc#amp}); null: not yet. */
+    String amp = "sad:0a7f07";
     boolean screenOn;
     boolean muted;
     /** Down presses the guard sent, and those that reached the amp; up presses sent. */
@@ -126,7 +128,7 @@ final class FakeTv implements VolumeGuard.Env {
     void arcAdded() {
         arcPresent = true;
         absolute = false;
-        guard.onArcAdded(new VolumeGuard.Arc("arc|test", "ARC test", false));
+        guard.onArcAdded(new VolumeGuard.Arc("arc|test", "ARC test", false, amp));
         if (!fullVolumeTv) {
             after(absoluteDelayMs, () -> {
                 if (!arcPresent) return;
@@ -207,7 +209,7 @@ final class FakeTv implements VolumeGuard.Env {
     @Override public int max() { return 100; }
 
     @Override public VolumeGuard.Arc arc() {
-        return arcPresent ? new VolumeGuard.Arc("arc|test", "ARC test", false) : null;
+        return arcPresent ? new VolumeGuard.Arc("arc|test", "ARC test", false, amp) : null;
     }
 
     @Override public boolean interactive() { return screenOn; }
@@ -236,6 +238,7 @@ final class FakeTv implements VolumeGuard.Env {
         int strikes;
         String paused;
         String lastTestResult, lastTestMessage, lastRoute;
+        final Map<String, String> amps = new HashMap<>();
 
         @Override public int getSaved(int max) { return saved < 0 ? 20 : saved; }
         @Override public boolean hasSaved() { return saved >= 0; }
@@ -248,6 +251,9 @@ final class FakeTv implements VolumeGuard.Env {
         @Override public void saveModel(String key, StepModel m) {
             models.put(key, new StepModel(m.step, m.samples, m.weight, m.minUserDelta));
         }
+        @Override public void resetModel(String key) { models.remove(key); }
+        @Override public String lastAmp(String key) { return amps.get(key); }
+        @Override public void setLastAmp(String key, String amp) { amps.put(key, amp); }
         @Override public boolean restoreEnabled() { return restoreOn; }
         @Override public boolean restoreAllowed() { return restoreOn && paused == null; }
         @Override public boolean raiseEnabled() { return raiseOn; }

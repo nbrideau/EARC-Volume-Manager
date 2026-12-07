@@ -68,7 +68,10 @@ here.
 
 ## Later (after launch)
 
-- A step model per amp. Today it's per TV (see the README limitations).
+- A step model per amp. Today it's per TV port (see the README limitations). Prepared on
+  2026-12-07: the app records the amp on each link (`ArcRoute.amp`, its Short Audio
+  Descriptors) and resets the step model when that changes. Next: keep a model per amp
+  instead of resetting, so swapping back doesn't re-measure.
 - A full-volume (H2) TV mode.
 - F-Droid.
 - Vendor pages beyond Hisense, written from reports.
