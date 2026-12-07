@@ -35,6 +35,9 @@ import android.widget.Toast;
     </pre>
     UI mockup in a code block? I like it - nbrideau
     
+    Comes in sizes ({@link Size}), picked on the setup screen; Compact is about half the
+    standard one. The size is read on every show, so a change applies to the next pop-up.
+
     Window, in order of preference:
     1. accessibility overlay, when {@link VolumeKeyService} is enabled (no adb needed);
     2. application overlay, when SYSTEM_ALERT_WINDOW is granted
@@ -48,11 +51,44 @@ import android.widget.Toast;
     Notes:
 */
 final class VolumeOsd implements VolumeGuard.Display {
+    /**
+     * Pop-up sizes, in the order the setup screen lists them. Stored by {@link #name()}, so
+     * rename the label freely but not the constant. All lengths in dp, text in sp.
+     */
+    enum Size {
+        STANDARD("Standard", 20, 14, 36, 280, 22, 12, 8, 12, 48),
+        COMPACT("Compact", 14, 8, 24, 150, 15, 6, 4, 10, 40);
+
+        final String label;
+        final int padH, padV, icon, column, textSp, bar, barGap, corner, bottom;
+
+        Size(String label, int padH, int padV, int icon, int column, int textSp, int bar,
+                int barGap, int corner, int bottom) {
+            this.label = label;
+            this.padH = padH;
+            this.padV = padV;
+            this.icon = icon;
+            this.column = column;
+            this.textSp = textSp;
+            this.bar = bar;
+            this.barGap = barGap;
+            this.corner = corner;
+            this.bottom = bottom;
+        }
+
+        /** The stored name as a size; Standard for null or anything unknown. */
+        static Size from(String name) {
+            for (Size z : values()) if (z.name().equals(name)) return z;
+            return STANDARD;
+        }
+    }
+
     private static final long HIDE_DELAY_MS = 2500;
     /** Background opacity applied to the theme's surface colour (0-255). */
     private static final int BG_ALPHA = 0xD0;
 
     private final Context context;
+    private final VolumeStore store;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable hide = this::hide;
 
@@ -60,12 +96,15 @@ final class VolumeOsd implements VolumeGuard.Display {
     private ImageView icon;
     private TextView label;
     private ProgressBar bar;
+    /** The size {@link #view} was built at. */
+    private Size builtSize;
     /** The window manager the view is attached to, or null. */
     private WindowManager attachedTo;
 
     VolumeOsd(Context context) {
         // The device theme, not the app's, so the OSD looks like the system's own.
         this.context = new ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault);
+        this.store = new VolumeStore(context);
     }
 
     /** Normal display: the target volume. Hides itself after a moment. */
@@ -116,7 +155,12 @@ final class VolumeOsd implements VolumeGuard.Display {
             return;
         }
         try {
-            ensureView();
+            Size size = store.osdSize();
+            if (view != null && size != builtSize) {
+                hide(); // re-added below at the new size
+                view = null;
+            }
+            ensureView(size);
             label.setText(text);
             icon.setImageResource(volume <= 0 ? R.drawable.ic_osd_volume_off
                     : volume * 2 < max ? R.drawable.ic_osd_volume_down
@@ -125,7 +169,7 @@ final class VolumeOsd implements VolumeGuard.Display {
             bar.setProgress(volume);
             if (attachedTo != wm) {
                 hide();
-                wm.addView(view, layoutParams(type));
+                wm.addView(view, layoutParams(type, builtSize));
                 attachedTo = wm;
             }
             handler.removeCallbacks(hide);
@@ -135,24 +179,26 @@ final class VolumeOsd implements VolumeGuard.Display {
             attachedTo = null;
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
         }
+        return;
     }
 
-    private void ensureView() {
+    private void ensureView(Size z) {
         if (view != null) return;
+        builtSize = z;
         TypedArray a = context.obtainStyledAttributes(new int[] {
                 android.R.attr.textColorPrimary, android.R.attr.colorBackgroundFloating});
         ColorStateList fg = a.getColorStateList(0);
         int surface = a.getColor(1, 0xFF202020);
         a.recycle();
         if (fg == null) fg = ColorStateList.valueOf(0xFFE8E8E8);
-        int iconSize = dp(36);
+        int iconSize = dp(z.icon);
         view = new LinearLayout(context);
         view.setOrientation(LinearLayout.HORIZONTAL);
         view.setGravity(Gravity.CENTER_VERTICAL);
-        view.setPadding(dp(20), dp(14), dp(20), dp(14));
+        view.setPadding(dp(z.padH), dp(z.padV), dp(z.padH), dp(z.padV));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor((surface & 0x00FFFFFF) | (BG_ALPHA << 24));
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(z.corner));
         view.setBackground(bg);
 
         // Left: icon.
@@ -165,30 +211,31 @@ final class VolumeOsd implements VolumeGuard.Display {
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(280),
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(z.column),
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.leftMargin = dp(12);
-        clp.rightMargin = dp(12);
+        clp.leftMargin = dp(z.padV);
+        clp.rightMargin = dp(z.padV);
         view.addView(column, clp);
 
         label = new TextView(context);
         label.setTextColor(fg);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, z.textSp);
         label.setGravity(Gravity.CENTER_HORIZONTAL);
         column.addView(label, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(12));
-        blp.topMargin = dp(8);
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(z.bar));
+        blp.topMargin = dp(z.barGap);
         column.addView(bar, blp);
 
         // Right: empty space as wide as the icon, so the text is centred in the window.
         view.addView(new View(context), new LinearLayout.LayoutParams(iconSize, iconSize));
+        return;
     }
 
-    private WindowManager.LayoutParams layoutParams(int type) {
+    private WindowManager.LayoutParams layoutParams(int type, Size z) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -198,7 +245,7 @@ final class VolumeOsd implements VolumeGuard.Display {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.y = dp(48);
+        lp.y = dp(z.bottom);
         return lp;
     }
 

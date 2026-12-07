@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The closed drop-down's text; the arrow is in the Spinner's background (bg_choice). Takes
+     the Spinner's focus state, so the text darkens on the light focus fill like a button's. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:minHeight="48dp"
+    android:duplicateParentState="true"
+    android:gravity="center_vertical"
+    android:paddingStart="20dp"
+    android:textColor="@color/button_text"
+    android:textSize="16sp" />

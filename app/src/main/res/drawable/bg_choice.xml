@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drop-down in a check row: the buttons' grey fill and focus colour, with the arrow drawn
+     here at the right (the Spinner's paddingEnd leaves room for it). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="@color/button_bg" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
+    <item
+        android:width="24dp"
+        android:height="24dp"
+        android:drawable="@drawable/ic_dropdown"
+        android:end="12dp"
+        android:gravity="end|center_vertical" />
+</layer-list>

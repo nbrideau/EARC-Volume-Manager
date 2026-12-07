@@ -70,7 +70,8 @@ the title says how things stand.
 
 1. **Volume display:** turn on **eARC Volume display** in the TV's Settings >
    Accessibility. The guide and the setup screen have a button that takes you there. It
-   only reacts to volume changes; it doesn't read your screen.
+   only reacts to volume changes; it doesn't read your screen. Once it's on, the row has
+   a size drop-down (**Standard** or **Compact**), and picking one shows it.
 2. **Audio output** should say HDMI ARC or eARC.
 3. **Test restore:** press it. It presses volume-down once, checks that the TV reported
    the change, then presses volume-up to put it back. Your saved level isn't changed.

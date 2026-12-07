@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One setup check: status mark, title + detail, optional action. -->
+<!-- One setup check: status mark, title + detail, optional action (a button or a drop-down). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -50,5 +50,17 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="24dp"
+        android:visibility="gone" />
+
+    <!-- A drop-down instead of the button, for a setting with several values. -->
+    <Spinner
+        android:id="@+id/choice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="24dp"
+        android:background="@drawable/bg_choice"
+        android:paddingEnd="44dp"
+        android:popupBackground="@drawable/bg_choice_popup"
+        android:spinnerMode="dropdown"
         android:visibility="gone" />
 </LinearLayout>

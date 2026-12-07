@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 /**
     Persists the user's last chosen ARC/eARC volume, per-amplifier step calibration, restore
-    health and boot-start timing, in device-protected storage so it is readable before first
+    health, boot-start timing and the volume pop-up's size, in device-protected storage so it is readable before first
     unlock (direct boot).
     
     Review/Audit log:
@@ -34,6 +34,7 @@ final class VolumeStore implements VolumeGuard.Store {
     private static final String KEY_TEST_MESSAGE = "test_message";
     private static final String KEY_TEST_AT = "test_at";
     private static final String KEY_SETUP_DONE = "setup_done";
+    private static final String KEY_OSD_SIZE = "osd_size";
     private static final String STEP = "step|";
     private static final String SAMPLES = "samples|";
     private static final String WEIGHT = "weight|";
@@ -169,6 +170,17 @@ final class VolumeStore implements VolumeGuard.Store {
     /** Wall-clock time of the last test restore, or 0. */
     long lastTestAt() {
         return prefs.getLong(KEY_TEST_AT, 0);
+    }
+
+    // --- volume pop-up ------------------------------------------------------------------
+
+    VolumeOsd.Size osdSize() {
+        return VolumeOsd.Size.from(prefs.getString(KEY_OSD_SIZE, null));
+    }
+
+    void setOsdSize(VolumeOsd.Size size) {
+        prefs.edit().putString(KEY_OSD_SIZE, size.name()).apply();
+        return;
     }
 
     // --- first-run setup wizard ----------------------------------------------------------

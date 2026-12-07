@@ -59,7 +59,7 @@ final class Diagnostics {
         long bootS = store.bootStartS();
         line(s, "Boot start", bootS < 0 ? "unknown"
                 : bootS + " s after boot" + (store.bootLate() ? " (LATE)" : ""));
-        line(s, "Display", osdMode(c));
+        line(s, "Display", osdMode(c) + ", " + store.osdSize().label.toLowerCase(Locale.ROOT) + " size");
         line(s, "Battery optimised", ignoringBatteryOptimizations(c) ? "no (exempt)" : "yes");
         return s.toString();
     }

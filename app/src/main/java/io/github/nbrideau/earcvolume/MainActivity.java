@@ -6,9 +6,12 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -205,8 +208,59 @@ public class MainActivity extends AppCompatActivity {
                     + " Accessibility. It does not read your screen.",
                     getString(R.string.open_a11y_settings), v -> SetupActions.openAccessibility(this));
         } else {
-            row(Mark.OK, "Volume display", "On (" + osd + ")", null, null);
+            row(Mark.OK, "Volume display", "On (" + osd + "). Pick a pop-up size to see it.", null, null);
+            sizeChoice();
         }
+        return;
+    }
+
+    /** Turns the last row's action into the pop-up size drop-down. Picking a size shows it. */
+    private void sizeChoice() {
+        View r = checks.getChildAt(checks.getChildCount() - 1);
+        VolumeOsd.Size[] sizes = VolumeOsd.Size.values();
+        String[] labels = new String[sizes.length];
+        for (int i = 0; i < sizes.length; i++) labels[i] = sizes[i].label;
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.choice_item, labels);
+        adapter.setDropDownViewResource(R.layout.choice_dropdown_item);
+
+        Spinner sp = r.findViewById(R.id.choice);
+        sp.setAdapter(adapter);
+        sp.setSelection(store.osdSize().ordinal(), false); // before the listener: no false pick
+        sp.setVisibility(View.VISIBLE);
+        sp.setTag("Volume display"); // to restore focus after a rebuild
+        sp.setOnFocusChangeListener(SetupActions.GROW_ON_FOCUS);
+        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                setOsdSize(sizes[pos]);
+                return;
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+                return;
+            }
+        });
+        return;
+    }
+
+    private void setOsdSize(VolumeOsd.Size size) {
+        if (size == store.osdSize()) return;
+        EventLog.i("user set the volume pop-up size to " + size.label);
+        store.setOsdSize(size);
+        previewOsd();
+        return;
+    }
+
+    /** Shows the pop-up at the current volume, unless a restore or test owns it right now. */
+    private void previewOsd() {
+        VolumeGuard g = GuardHost.peek();
+        VolumeOsd osd = GuardHost.osd();
+        if (g == null || osd == null || g.state() == VolumeGuard.State.RESTORING
+                || g.state() == VolumeGuard.State.TESTING) return;
+        AudioManager am = getSystemService(AudioManager.class);
+        osd.show(am.getStreamVolume(AudioManager.STREAM_MUSIC),
+                am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
         return;
     }
 

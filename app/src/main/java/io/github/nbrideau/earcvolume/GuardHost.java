@@ -43,11 +43,17 @@ final class GuardHost {
     private final AudioManager audio;
     private final PowerManager power;
     final VolumeGuard guard;
+    private final VolumeOsd osd;
 
     /** The process's guard, set up and listening on first use. */
     static VolumeGuard guard(Context context) {
         if (instance == null) instance = new GuardHost(context.getApplicationContext());
         return instance.guard;
+    }
+
+    /** The guard's volume pop-up, for previews; null if the guard isn't set up. */
+    static VolumeOsd osd() {
+        return instance == null ? null : instance.osd;
     }
 
     /** The guard if it has been set up, else null. */
@@ -58,7 +64,8 @@ final class GuardHost {
     private GuardHost(Context app) {
         audio = app.getSystemService(AudioManager.class);
         power = app.getSystemService(PowerManager.class);
-        guard = new VolumeGuard(env, new VolumeStore(app), new VolumeOsd(app), LOG);
+        osd = new VolumeOsd(app);
+        guard = new VolumeGuard(env, new VolumeStore(app), osd, LOG);
 
         IntentFilter f = new IntentFilter();
         f.addAction(ACTION_VOLUME_CHANGED);
