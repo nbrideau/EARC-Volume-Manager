@@ -53,11 +53,13 @@ here.
 
 The maintainer's pre-launch review agreed these are known and don't block launch:
 
-- **The app is SIGKILLed about 60 s after it leaves the screen**, all day, on every
-  build (`exit-info`: status 9, importance 125, foreground service; TEST_PLAN U12). It's
-  probably the Hisense background cleaner. The system restarts the service within 1 s,
-  and no restore has been missed. If reports from other TVs show restores missed after
-  a kill, that's where to look.
+- **Priority to investigate (curiosity, not a blocker): the app is SIGKILLed about 60 s
+  after it leaves the screen**, all day, on every build (`exit-info`: status 9,
+  importance 125, foreground service; TEST_PLAN U12). It's probably the Hisense
+  background cleaner. The system restarts the service within 1 s, and no restore has
+  been missed. The maintainer wants to know what's killing it and why, so it's the next
+  thing to dig into. It doesn't hold up launch. If reports from other TVs show restores
+  missed after a kill, that's where to look too.
 - **The amp's ARC hotplug drops 85–88 times a night in standby** (every 3–6 min, always
   reporting 100). The app stays ARMED with no presses. Informational.
 - **The overnight power cut** is a nice-to-have: daytime power cycles (TEST_PLAN U7, B2,
