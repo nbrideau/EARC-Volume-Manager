@@ -18,7 +18,7 @@ day-to-day notes are in [FEEDBACK](FEEDBACK.md).
 | Scope at launch | **Narrow:** TVs that treat ARC/eARC as an *absolute volume* device (Android 14+ AVB, H3 in [DESIGN.md](research/DESIGN.md)). On other TVs, detect them and say "unsupported". Don't try to support full-volume (H2) TVs. | 2026-12-04 |
 | Persistent event log | Built for our own testing (`EventLog`, `scripts/pull-events.sh`), reused for public diagnostics. | 2026-12-04 |
 | Raising the volume | Allowed: a restore raises an amp that woke quieter, up to the saved level and never above it. There's a switch on the setup screen ("Raise the volume", default on). Before this, the app only ever lowered. | 2026-12-05 |
-| Distribution | GitHub Releases (signed APK) first. Obtainium-friendly. F-Droid maybe later. Not Play Store for now (review of `specialUse` FGS + accessibility service). | proposed |
+| Distribution | GitHub Releases (signed APK) first. Obtainium-friendly. F-Droid maybe later. Not Play Store for now (review of `specialUse` FGS + accessibility service). | proposed (still to mark decided before launch) |
 
 ## 1. Live with it (Phase 0, needs nights)
 
@@ -26,23 +26,42 @@ Exit when every wake restored to the saved level, there were no restarts and no 
 lost presses we can't explain, and every FEEDBACK line is struck through or has an item
 here.
 
-- [ ] At least 4 logged nights in total (2 so far, in [FEEDBACK](FEEDBACK.md#nights)).
+- [ ] At least 4 logged nights in total (3 so far, in [FEEDBACK](FEEDBACK.md#nights);
+      the 4th, 2026-12-07→08, on `v0.1.0-rc5`).
       Run the "before each night" commands every evening: a reboot clears the CEC history.
 - [ ] One of them with a **power cut** (unplug the TV, and the amp if it has its own
       supply).
-- [ ] One with the TV **in standby for 8 h or more**, to catch a maintenance wake.
+- [x] One with the TV **in standby for 8 h or more**, to catch a maintenance wake.
+      Met by 2026-12-05→06 (~8 h) and 2026-12-06→07 (~8.4 h after the 00:10 check). No
+      maintenance wake was seen in either, so whether they happen is still open.
 - [ ] Turn the remaining feedback into issues or items here.
 
 ## 2. The maintainer's review (the launch gate)
 
 - [x] Read README, HOW_IT_WORKS, CONTRIBUTING and the vendor page as a stranger would
       (done 2026-12-07, several passes, no notes).
-- [ ] Install the CI-signed APK from the `v0.1.0-rc4` pre-release, not a local build
-      (rc1 to rc3 predate raising and the route checks), and run the remaining nights
-      on it.
+- [ ] Install the CI-signed APK from the `v0.1.0-rc5` pre-release, not a local build,
+      and run the remaining nights on it. rc4 was never installed (the TV kept a local
+      debug build), and four commits after it (the earlier volume pop-up, the BETA tag,
+      README wording, CI action bumps) had not been through a signed build. rc5 covers
+      both; installed 2026-12-07.
 - [ ] Re-check history for personal data (see the checklist below).
 - [ ] Decide: v0.1.0 as is, or one more week of nights.
 - [ ] Then delete the rcs: `gh release delete v0.1.0-rcN --cleanup-tag` for rc1 to rc4.
+
+### Known, not blocking (2026-12-07)
+
+The maintainer's pre-launch review agreed these are known and don't block launch:
+
+- **The app is SIGKILLed about 60 s after it leaves the screen**, all day, on every
+  build (`exit-info`: status 9, importance 125, foreground service; TEST_PLAN U12). It's
+  probably the Hisense background cleaner. The system restarts the service within 1 s,
+  and no restore has been missed. If reports from other TVs show restores missed after
+  a kill, that's where to look.
+- **The amp's ARC hotplug drops 85–88 times a night in standby** (every 3–6 min, always
+  reporting 100). The app stays ARMED with no presses. Informational.
+- **The overnight power cut** is a nice-to-have: daytime power cycles (TEST_PLAN U7, B2,
+  B3) cover the same code path.
 
 ## 3. Launch (Phase 4, not before 1 and 2)
 
