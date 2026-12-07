@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">eARC Volume</string>
+    <!-- Tag next to the app name on the main screen and in setup, while it's in beta. -->
+    <string name="beta">BETA</string>
     <string name="channel_guard">Volume guard</string>
     <string name="guard_running">Keeping ARC volume at your saved level</string>
     <string name="osd_volume">Volume %1$d</string>
