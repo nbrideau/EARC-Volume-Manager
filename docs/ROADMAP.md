@@ -35,11 +35,14 @@ here.
 
 ## 2. The maintainer's review (the launch gate)
 
-- [ ] Read README, HOW_IT_WORKS, CONTRIBUTING and the vendor page as a stranger would.
-- [ ] Install the CI-signed APK from the `v0.1.0-rc1` pre-release, not a local debug build.
+- [x] Read README, HOW_IT_WORKS, CONTRIBUTING and the vendor page as a stranger would
+      (done 2026-12-07, several passes, no notes).
+- [ ] Install the CI-signed APK from the `v0.1.0-rc4` pre-release, not a local build
+      (rc1 to rc3 predate raising and the route checks), and run the remaining nights
+      on it.
 - [ ] Re-check history for personal data (see the checklist below).
 - [ ] Decide: v0.1.0 as is, or one more week of nights.
-- [ ] Then delete the rc: `gh release delete v0.1.0-rc1 --cleanup-tag`.
+- [ ] Then delete the rcs: `gh release delete v0.1.0-rcN --cleanup-tag` for rc1 to rc4.
 
 ## 3. Launch (Phase 4, not before 1 and 2)
 
