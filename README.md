@@ -9,7 +9,7 @@ On many Android / Google TVs, an amplifier, soundbar or DAC on HDMI ARC/eARC get
 bar with no number, or nothing on screen at all. eARC Volume does two things:
 
 - **Shows the real level**, as a number, every time you press volume.
-- **Prevent damage** Many of these setups come back at 100 after standby or a power cut.
+- **Prevent damage.** Many of these setups come back at 100 after standby or a power cut.
   The app remembers the volume you chose and brings it back when the TV wakes.
 
 ![eARC Volume's display at the bottom, "Volume 56" with a bar; the TV's own slider on the right shows no number](docs/images/volume-display.png)
