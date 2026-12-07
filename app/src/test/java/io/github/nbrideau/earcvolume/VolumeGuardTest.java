@@ -711,4 +711,40 @@ public class VolumeGuardTest {
         assertFalse(log.lines.stream().anyMatch(l -> l.contains("amplifier")));
         assertEquals(6, store.loadModel("arc|test").minUserDelta);
     }
+
+    /** The system pop-up opens: ours shows the new level then, not when the broadcast comes. */
+    @Test
+    public void systemVolumeUiShowsAtOnce() {
+        running(HOUR, 50, 50, learned());
+        tv.index = 56; // the TV has the new level; VOLUME_CHANGED_ACTION is still on its way
+        guard.onSystemVolumeUi();
+        assertEquals(java.util.List.of("show 56"), osd.calls);
+        // Display only: the level is learned from the broadcast.
+        assertEquals(50, store.saved);
+    }
+
+    /** While restoring, the "Restoring" pop-up stays; the system pop-up doesn't replace it. */
+    @Test
+    public void systemVolumeUiIgnoredWhileRestoring() {
+        running(HOUR, 31, 31, learned());
+        standby();
+        long t0 = tv.now();
+        tv.ampSteps = tv.ampMaxSteps;
+        tv.screenOn();
+        tv.at(t0 + 2000, tv::arcAdded);
+        tv.runUntil(t0 + 3000);
+        assertEquals(VolumeGuard.State.RESTORING, guard.state());
+        osd.calls.clear();
+        guard.onSystemVolumeUi();
+        assertTrue(osd.calls.toString(), osd.calls.isEmpty());
+    }
+
+    /** A jump that looks like a DAC reset isn't shown early; the broadcast handles it. */
+    @Test
+    public void systemVolumeUiSkipsResetJump() {
+        running(HOUR, 31, 31, learned());
+        tv.index = 100;
+        guard.onSystemVolumeUi();
+        assertTrue(osd.calls.toString(), osd.calls.isEmpty());
+    }
 }

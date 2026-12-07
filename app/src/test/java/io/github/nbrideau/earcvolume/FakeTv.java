@@ -285,6 +285,7 @@ final class FakeTv implements VolumeGuard.Env {
             return false;
         }
         @Override public void hide() { calls.add("hide"); }
+        @Override public void detach() { calls.add("detach"); }
     }
 
     /** Keeps every log line, with the level. */

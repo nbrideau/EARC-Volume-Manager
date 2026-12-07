@@ -133,9 +133,29 @@ passes through to reach it:
   boot (`BOOT_ANNOUNCE_WINDOW_MS`, to outlast the Hisense boot block); "wake" is
   screen-on. Other restores (app opened later, app update, ARC reconnect, jump
   recovery) run silently.
-- **Volume keys:** the reported level is shown. About 0.2 s behind a single press, up to
-  ~3 s behind when pressing quickly or holding a key. Showing the target instead needs
-  the key presses, which this TV doesn't give apps; see *Shelved* below.
+- **Volume keys:** the reported level is shown. Two triggers:
+  1. **The system's own volume pop-up opening.** `VolumeKeyService` gets
+     `TYPE_WINDOW_STATE_CHANGED` from `com.android.systemui` (class
+     `VolumeDialogImpl$CustomDialog` on this TV; we match any class containing "volume").
+     By then the TV already has the new level, so `VolumeGuard.onSystemVolumeUi()` reads it
+     and shows it, but only while TRACKING, and never for a reset-sized jump. Fires once per
+     burst, when the system pop-up opens; presses while it's open don't fire it again.
+  2. **`VOLUME_CHANGED_ACTION`**, which does everything else (learning, jump checks,
+     restores) and covers the presses within a burst. It reaches us ~450 ms after the
+     system pop-up: Android 14's broadcast queue holds it by `bcast_delay_normal_millis`
+     (+500 ms) for our process (`procState=4`, foreground service). Android also merges
+     queued ones, so a fast burst can arrive as fewer broadcasts.
+
+  Measured Dec 7 2026 (`getevent -lt` against `logcat -v monotonic`): key down → system
+  pop-up ~380–440 ms (TV and CEC; nothing we can do about it); system pop-up → ours ~40 ms;
+  system pop-up → broadcast ~445 ms. Before trigger 1, ours was ~850 ms behind the key.
+  Showing the *target* level needs the key presses, which this TV doesn't give apps; see
+  *Shelved* below. Polling the volume is ruled out (see *Ruled out* below).
+
+  The pop-up window stays attached between shows and is hidden by making the view
+  invisible: re-showing takes ~25 ms, against ~80 ms `addView` plus first draw for a new
+  window. `detach()` removes it when the size or window manager changes, or when the
+  accessibility service goes away.
 
 ### App look
 
@@ -362,6 +382,17 @@ while `keyTarget >= 0`):
         return (int) Math.floor(level * DAC_STEP);
     }
 ```
+
+## Ruled out: polling the volume
+
+**Idea:** call `getStreamVolume` every ~100 ms while the screen is on, so the pop-up shows
+without waiting for `VOLUME_CHANGED_ACTION`. That broadcast reaches us ~500 ms after the
+system sends it: Android 14's broadcast queue holds it by `bcast_delay_normal_millis`
+(+500 ms) for a process at `procState=4` (foreground service). Measured Dec 7 2026: key →
+broadcast sent ~350 ms, sent → our receiver ~500 ms, 12 presses all within ±30 ms.
+
+**Why ruled out, permanently (user decision, Dec 7 2026):** it would mean waking up all the
+time, all evening, to save half a second. Don't bring it back as a fallback.
 
 ## Fallback plans
 

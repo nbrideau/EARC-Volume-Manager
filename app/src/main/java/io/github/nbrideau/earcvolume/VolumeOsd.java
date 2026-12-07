@@ -35,6 +35,10 @@ import android.widget.Toast;
     </pre>
     UI mockup in a code block? I like it - nbrideau
     
+    The window stays attached once added and is hidden by making the view invisible, so a
+    pop-up is a text change rather than a new window. It is removed only when the size or
+    the window manager changes, or when the accessibility service goes away.
+
     Comes in sizes ({@link Size}), picked on the setup screen; Compact is about half the
     standard one. The size is read on every show, so a change applies to the next pop-up.
 
@@ -100,6 +104,8 @@ final class VolumeOsd implements VolumeGuard.Display {
     private Size builtSize;
     /** The window manager the view is attached to, or null. */
     private WindowManager attachedTo;
+    /** True while the attached view is visible. */
+    private boolean visible;
 
     VolumeOsd(Context context) {
         // The device theme, not the app's, so the OSD looks like the system's own.
@@ -124,12 +130,22 @@ final class VolumeOsd implements VolumeGuard.Display {
     }
 
     boolean isShowing() {
-        return attachedTo != null;
+        return attachedTo != null && visible;
     }
 
+    /** Hides the pop-up; its window stays attached, ready for the next one. */
     @Override
     public void hide() {
         handler.removeCallbacks(hide);
+        if (view != null) view.setVisibility(View.INVISIBLE);
+        visible = false;
+        return;
+    }
+
+    /** Removes the window, e.g. when the accessibility service that owns it goes away. */
+    @Override
+    public void detach() {
+        hide();
         if (attachedTo == null) return;
         try {
             attachedTo.removeViewImmediate(view);
@@ -138,6 +154,7 @@ final class VolumeOsd implements VolumeGuard.Display {
             EventLog.w("overlay remove failed", e);
         }
         attachedTo = null;
+        return;
     }
 
     private void display(String text, int volume, int max, boolean autoHide) {
@@ -157,7 +174,7 @@ final class VolumeOsd implements VolumeGuard.Display {
         try {
             Size size = store.osdSize();
             if (view != null && size != builtSize) {
-                hide(); // re-added below at the new size
+                detach(); // re-added below at the new size
                 view = null;
             }
             ensureView(size);
@@ -168,15 +185,18 @@ final class VolumeOsd implements VolumeGuard.Display {
             bar.setMax(max);
             bar.setProgress(volume);
             if (attachedTo != wm) {
-                hide();
+                detach();
                 wm.addView(view, layoutParams(type, builtSize));
                 attachedTo = wm;
             }
+            view.setVisibility(View.VISIBLE);
+            visible = true;
             handler.removeCallbacks(hide);
             if (autoHide) handler.postDelayed(hide, HIDE_DELAY_MS);
         } catch (RuntimeException e) {
             EventLog.w("overlay failed, using toast", e);
             attachedTo = null;
+            visible = false;
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show();
         }
         return;

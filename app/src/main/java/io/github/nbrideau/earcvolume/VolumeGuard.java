@@ -86,6 +86,8 @@ final class VolumeGuard {
         /** "Restoring to {@code target}", with the bar at {@code current}; called again as it moves. */
         void showRestoring(int target, int current, int max);
         void hide();
+        /** Hides it and lets go of its window (the window's owner is going away). */
+        void detach();
     }
 
     /** The event log; {@link EventLog} on Android. */
@@ -338,9 +340,25 @@ final class VolumeGuard {
         }
     }
 
+    /**
+     * The system's own volume pop-up has just opened ({@link VolumeKeyService} sees it). The
+     * volume has already changed, but {@code VOLUME_CHANGED_ACTION} gets to us ~450 ms later
+     * (Android 14 holds broadcasts for normal processes), so show ours now. Display only:
+     * learning, jump checks and restores still wait for the broadcast, which shows the same
+     * value again. Fires once per burst of presses, when the system pop-up opens.
+     */
+    void onSystemVolumeUi() {
+        if (state != State.TRACKING || env.arc() == null) return;
+        int now = env.current();
+        // A jump this big is a DAC reset, not a key press: the broadcast decides what to do.
+        if (now < 0 || now - saved() > JUMP_LIMIT) return;
+        osd.show(now, env.max());
+        return;
+    }
+
     /** The accessibility overlay window went away with its service. */
     void onOverlayHostLost() {
-        osd.hide();
+        osd.detach();
     }
 
     /** The host is going away: stop all callbacks. */
@@ -348,7 +366,7 @@ final class VolumeGuard {
         env.cancel(restoreLoop);
         env.cancel(testLoop);
         env.cancel(routeWatch);
-        osd.hide();
+        osd.detach();
     }
 
     // --- restore loop -------------------------------------------------------------------

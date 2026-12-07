@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Provides an overlay window for the OSD that needs no adb grant. Key filtering is
-     shelved (see docs/DESIGN.md, "Shelved: instant feedback from volume keys"). -->
+<!-- Provides an overlay window for the OSD that needs no adb grant, and tells us when the
+     system volume pop-up opens (window-state events from systemui only; no window content).
+     Key filtering is shelved (see docs/DESIGN.md, "Shelved: instant feedback from volume
+     keys"). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:packageNames="com.android.systemui"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:description="@string/a11y_description"
     android:notificationTimeout="0" />

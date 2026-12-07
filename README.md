@@ -1,14 +1,16 @@
 # eARC Volume
 
-**See your amplifier's volume on the TV screen, and stop it coming back at 100.**
+**Volume Management For Audio Devices Connected Over ARC**
+
+- Remembers your volume level and restores it after a power cycle.
+- Numeric volume indicator on screen.
 
 On many Android / Google TVs, an amplifier, soundbar or DAC on HDMI ARC/eARC gets a volume
 bar with no number, or nothing on screen at all. eARC Volume does two things:
 
 - **Shows the real level**, as a number, every time you press volume.
-- **Stops the blast.** Many of these setups come back at 100 after standby or a power cut.
-  The app remembers the volume you chose and brings it back when the TV wakes. Only want
-  the number? Turn this part off.
+- **Prevent damage** Many of these setups come back at 100 after standby or a power cut.
+  The app remembers the volume you chose and brings it back when the TV wakes.
 
 ![eARC Volume's display at the bottom, "Volume 56" with a bar; the TV's own slider on the right shows no number](docs/images/volume-display.png)
 
@@ -17,7 +19,7 @@ bar with no number, or nothing on screen at all. eARC Volume does two things:
 > (SMSL PS100) over ARC. Installing means sideloading an APK, and some TVs need a one-time
 > `adb` command before the app starts on time at boot. With automatic restore on, the app
 > presses your TV's volume keys for you. See [Safety](#safety) for its limits, and keep
-> your amplifier's own volume at a sensible level while you try it.
+> your amplifier's own volume at a sensible level while you test it.
 >
 > **Built with AI.** The code and docs were written by Claude, Anthropic's AI, under the
 > direction of an experienced software engineer: see [How it was made](#how-it-was-made).
@@ -138,10 +140,9 @@ in, which you review before submitting. Results go in the
 
 ## How it was made
 
-To be upfront about it: Claude, Anthropic's AI (working through Claude Code), wrote this
-app's code and documentation. It was directed by an experienced software engineer, who
-set the goals and design decisions, tested it on a real TV and amp, and has read the
-code.
+AI disclaimer: Written with Claude Code. It was directed by an experienced software engineer, who
+set the goals and design decisions, tested it on a real TV and amp. Human: I have read and reviewed
+the entire codebase - nbrideau
 
 ## More
 
