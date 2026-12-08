@@ -62,7 +62,7 @@ Download the APK from [Releases](https://github.com/nbrideau/EARC-Volume-Manager
 Open **eARC Volume**. A short setup guide runs the first time; follow it or skip it. You
 can reopen it any time from **Setup guide**.
 
-![Setup guide, step 1 of 7: Welcome](docs/images/setup-guide.png)
+![Setup guide, step 1 of 6: Welcome](docs/images/setup-guide.png)
 
 Afterwards the setup screen shows the same checks. Each row has a status icon (green:
 fine, amber: worth a look, red: needs fixing, grey: for information), and the line under
