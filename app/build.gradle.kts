@@ -27,7 +27,7 @@ android {
         minSdk = 33
         targetSdk = 36
         // Bump both for every release; the release workflow checks the tag is v<versionName>.
-        versionCode = 2
+        versionCode = 3
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
