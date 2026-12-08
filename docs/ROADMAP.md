@@ -26,8 +26,8 @@ Exit when every wake restored to the saved level, there were no restarts and no 
 lost presses we can't explain, and every FEEDBACK line is struck through or has an item
 here.
 
-- [ ] At least 4 logged nights in total (3 so far, in [FEEDBACK](FEEDBACK.md#nights);
-      the 4th, 2026-12-07→08, on `v0.1.0-rc5`).
+- [x] At least 4 logged nights in total (in [FEEDBACK](FEEDBACK.md#nights); the 4th,
+      2026-12-07→08, on `v0.1.0-rc5`, was clean).
       Run the "before each night" commands every evening: a reboot clears the CEC history.
 - [ ] One of them with a **power cut** (unplug the TV, and the amp if it has its own
       supply).
@@ -40,11 +40,11 @@ here.
 
 - [x] Read README, HOW_IT_WORKS, CONTRIBUTING and the vendor page as a stranger would
       (done 2026-12-07, several passes, no notes).
-- [ ] Install the CI-signed APK from the `v0.1.0-rc5` pre-release, not a local build,
+- [x] Install the CI-signed APK from the `v0.1.0-rc5` pre-release, not a local build,
       and run the remaining nights on it. rc4 was never installed (the TV kept a local
       debug build), and four commits after it (the earlier volume pop-up, the BETA tag,
       README wording, CI action bumps) had not been through a signed build. rc5 covers
-      both; installed 2026-12-07.
+      both; installed 2026-12-07, night 4 ran on it.
 - [ ] Re-check history for personal data (see the checklist below).
 - [ ] Decide: v0.1.0 as is, or one more week of nights.
 - [ ] Then delete the rcs: `gh release delete v0.1.0-rcN --cleanup-tag` for rc1 to rc4.
@@ -89,6 +89,14 @@ The maintainer's pre-launch review agreed these are known and don't block launch
 
 ## Later (after launch)
 
+- A faster restore. Raising the volume has been allowed since 2026-12-05, so a restore
+  can afford to overshoot and correct with one volume-up press. Today it plans
+  conservatively (never past the target, then a top-up batch, a settle wait after each
+  batch and a final confirm), so a typical wake settles 21–25 s after screen-on.
+  Try a less conservative plan: round to the nearest step instead of stopping short, so
+  one batch usually does it, and fix a miss with a single press in either direction.
+  Also look at the settle waits. Measure against the nights in FEEDBACK (presses,
+  seconds to settle).
 - A step model per amp. Today it's per TV port (see the README limitations). Prepared on
   2026-12-07: the app records the amp on each link (`ArcRoute.amp`, its Short Audio
   Descriptors) and resets the step model when that changes. Next: keep a model per amp
