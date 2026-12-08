@@ -68,15 +68,17 @@ The maintainer's pre-launch review agreed these are known and don't block launch
 
 ## 3. Launch (Phase 4, not before 1 and 2)
 
-1. Make the repo public (done 2026-12-08) and publish v0.1.0 as a **pre-release**, labelled "tested on one
-   TV", with hand-written release notes ([RELEASING.md](RELEASING.md)).
+1. Make the repo public and publish v0.1.0 as a **pre-release**, labelled "tested on one
+   TV", with hand-written release notes ([RELEASING.md](RELEASING.md)). **Done
+   2026-12-08**, and v0.1.0 is installed on the test TV.
 2. Install paths: APK from Releases via the Downloader app, or `adb install`. Make it
    Obtainium-friendly.
 3. ~~Post where affected people are~~. No advertising (decided 2026-12-08): people find it
    through search only. So the README's opening lines should name the problem in the words
    people search for (amp/soundbar volume jumps to 100 after the TV wakes, HDMI ARC/eARC).
 4. Scan the report QR once while signed out, to confirm the public issue form opens (a
-   private repo shows everyone else a 404).
+   private repo shows everyone else a 404). **Done 2026-12-08:** signed out it goes to the
+   GitHub login, and after signing in the issue form opens filled in.
 5. Triage: each device report becomes a row in `COMPATIBILITY.md`. Contributor PRs will
    probably be vendor pages and step-size/quirk entries.
 
