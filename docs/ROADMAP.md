@@ -45,7 +45,7 @@ here.
       debug build), and four commits after it (the earlier volume pop-up, the BETA tag,
       README wording, CI action bumps) had not been through a signed build. rc5 covers
       both; installed 2026-12-07, night 4 ran on it.
-- [ ] Re-check history for personal data (see the checklist below).
+- [x] Re-check history for personal data (see the checklist below; done 2026-12-08).
 - [ ] Decide: v0.1.0 as is, or one more week of nights.
 - [ ] Then delete the rcs: `gh release delete v0.1.0-rcN --cleanup-tag` for rc1 to rc4.
 
@@ -85,7 +85,11 @@ The maintainer's pre-launch review agreed these are known and don't block launch
       `probe-out/` is gitignored)
 - [x] LICENSE
 - [x] Debug-only `ProbeReceiver` absent from the release APK (`scripts/check-release.sh`)
-- [ ] Re-check history right before flipping the repo public
+- [x] Re-check history right before flipping the repo public (2026-12-08, 54 commits:
+      only the noreply author address; no emails, serials, MACs, keys or tokens; the
+      only IP is the `10.0.0.5` usage example; signing secrets never tracked; the PNGs
+      have no metadata and the diagnostics QR is pixelated. Redo it if anything is
+      committed between now and the flip)
 
 ## Later (after launch)
 
