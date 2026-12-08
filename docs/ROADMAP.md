@@ -46,8 +46,9 @@ here.
       README wording, CI action bumps) had not been through a signed build. rc5 covers
       both; installed 2026-12-07, night 4 ran on it.
 - [x] Re-check history for personal data (see the checklist below; done 2026-12-08).
-- [ ] Decide: v0.1.0 as is, or one more week of nights.
-- [ ] Then delete the rcs: `gh release delete v0.1.0-rcN --cleanup-tag` for rc1 to rc4.
+- [x] Decide: v0.1.0 as is, or one more week of nights. **v0.1.0 as is** (2026-12-08).
+- [ ] Then delete the rcs: `gh release delete v0.1.0-rcN --cleanup-tag` for rc1 to rc4
+      (only rc4 is left on GitHub).
 
 ### Known, not blocking (2026-12-07)
 
